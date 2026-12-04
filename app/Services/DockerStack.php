@@ -21,8 +21,12 @@ use Throwable;
  */
 class DockerStack
 {
-    /** First stack whose Apache survives restarts (stale mod_cgid socket fix). */
-    public const REQUIRED_VERSION = '1.1';
+    /**
+     * Oldest stack this panel is happy with. 1.1: Apache survives restarts (stale
+     * mod_cgid socket). 1.3: passwords and API keys masked in the firewall log, and
+     * the reload CGI reports a config Apache rejected (WP Sites → Hardening undoes it).
+     */
+    public const REQUIRED_VERSION = '1.3';
 
     public const STATE_OK          = 'ok';
     public const STATE_OUTDATED    = 'outdated';     // image older than REQUIRED_VERSION

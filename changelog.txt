@@ -4,6 +4,28 @@ All rights reserved © WordPress Pete.
 This software is proprietary. Commercial licenses available at https://wordpresspete.com  
 
 ==================================================================
+Version 15.11 – 2026-12
+------------------------------------------------------------------
+- 🔐 Two-factor login: each user can turn it on in "Two-factor login" (sidebar) with any
+  authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy…): setup key
+  or otpauth link, plus 8 one-time recovery codes. After the password, the login asks for the
+  6-digit code (5 minutes, 5 tries; each code works once). 5 wrong codes after a correct password
+  send a login alert (someone knows the password). Lost phone:
+  `php artisan user:two-factor-disable <email>`.
+- Login throttling: POST /login was registered twice and the copy without the rate limit won.
+  Now 5 tries a minute per email + IP and 60 an hour per IP; 5 wrong passwords lock that email +
+  IP for 15 minutes.
+- 🛡 WP Sites → Hardening: a switch per WordPress site. On: no PHP runs from wp-content/uploads,
+  xmlrpc.php is closed (Jetpack and the WordPress mobile app need it), debug.log / error_log /
+  .user.ini / wp-config backups / readme.html / license.txt are not served (Apache rules outside
+  the site, HTTP and HTTPS), and the theme/plugin file editor in wp-admin is off
+  (must-use plugin pete-hardening.php). Off removes it all. If Apache rejects the change, Pete
+  undoes it.
+- Needs Docker stack 1.3 (the panel shows the update command): passwords, API keys and tokens
+  are masked in the firewall (ModSecurity) log, and the reload script reports a configuration
+  Apache rejected.
+
+==================================================================
 Version 15.10 – 2026-12
 ------------------------------------------------------------------
 - 🔔 New Admin → Notifications: Pete emails critical problems to the administrator through an

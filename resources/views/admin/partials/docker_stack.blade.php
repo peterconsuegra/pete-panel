@@ -26,8 +26,9 @@
         <div class="fw-semibold mb-1"><i class="bi bi-arrow-up-circle me-1"></i>Docker stack update available</div>
         <div class="small mb-2">
             Your server's Docker stack is {{ $dockerStack['version'] ? 'version ' . $dockerStack['version'] : 'older than 1.1' }};
-            Pete needs {{ $dockerStack['required'] }} or newer. It fixes Apache losing its internal scripts after a server restart
-            (new sites would not load and SSL could not be issued). Updating the panel does not update the stack: run on the server
+            Pete needs {{ $dockerStack['required'] }} or newer: it keeps Apache's internal scripts working after a server restart
+            (new sites would not load and SSL could not be issued), hides passwords and API keys in the firewall log, and lets
+            Pete undo a site change Apache does not accept. Updating the panel does not update the stack: run on the server
             (Apache restarts for a few seconds):
         </div>
         <pre class="bg-dark text-light p-2 rounded small mb-0"><code>{{ DockerStack::updateCommand() }}</code></pre>
