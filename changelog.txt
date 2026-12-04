@@ -4,7 +4,7 @@ All rights reserved © WordPress Pete.
 This software is proprietary. Commercial licenses available at https://wordpresspete.com  
 
 ==================================================================
-Version 15.10 – 2026-12 (unreleased)
+Version 15.10 – 2026-12
 ------------------------------------------------------------------
 - 🔔 New Admin → Notifications: Pete emails critical problems to the administrator through an
   SMTP server, SendGrid by default (smtp.sendgrid.net:587, user "apikey", password = an API key
