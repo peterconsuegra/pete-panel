@@ -66,7 +66,15 @@
               </div>
             @endif
 
-            <p class="text-muted">Open your authenticator app and enter the 6-digit code for Pete Panel. Lost the phone? Enter one of your recovery codes instead.</p>
+            @if (session('status'))
+              <div class="alert alert-success">{{ session('status') }}</div>
+            @endif
+
+            @if ($byEmail)
+              <p class="text-muted">We emailed a 6-digit code to <strong>{{ $maskedEmail }}</strong>. It expires in {{ $minutes }} minutes (check spam too). No email? Enter one of your recovery codes instead.</p>
+            @else
+              <p class="text-muted">Open your authenticator app and enter the 6-digit code for Pete Panel. Lost the phone? Enter one of your recovery codes instead.</p>
+            @endif
 
             <form method="POST" action="{{ route('two-factor.verify') }}" autocomplete="off" novalidate>
               @csrf
@@ -83,7 +91,13 @@
               </div>
             </form>
 
-            <div class="text-center mt-3">
+            <div class="d-flex justify-content-center gap-3 mt-3">
+              @if ($byEmail)
+                <form method="POST" action="{{ route('two-factor.resend') }}">
+                  @csrf
+                  <button type="submit" class="btn btn-link btn-sm p-0" id="btnResend">Send a new code</button>
+                </form>
+              @endif
               <a class="small" href="{{ route('login') }}">Start over</a>
             </div>
           </div>

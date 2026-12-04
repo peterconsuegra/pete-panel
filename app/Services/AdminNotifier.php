@@ -226,6 +226,41 @@ class AdminNotifier
     private static function send(array $to, string $subject, array $alerts, ?array $settings = null): ?string
     {
         $settings = $settings ?? self::settings();
+        $server   = self::serverLabel($settings);
+
+        return self::sendMailable($to, new SystemAlertMail(
+            "[Pete Panel] {$subject}" . ($server !== '' ? " ({$server})" : ''),
+            $alerts,
+            $server,
+            rtrim((string) $settings['panel_url'], '/'),
+            (string) $settings['from_address'],
+            (string) $settings['from_name']
+        ), $settings);
+    }
+
+    /**
+     * The SMTP server is filled in (host, sender, API key), whatever the alert
+     * switch says: two-factor email codes only need this.
+     */
+    public static function smtpReady(?array $settings = null): bool
+    {
+        $settings = $settings ?? self::settings();
+
+        return filter_var($settings['from_address'], FILTER_VALIDATE_EMAIL) !== false
+            && trim((string) $settings['smtp_host']) !== ''
+            && (string) $settings['smtp_password'] !== '';
+    }
+
+    /**
+     * Sends any mailable through the Notifications SMTP server. Returns null when the
+     * server accepted it, else the error (never containing the password).
+     *
+     * @param list<string> $to
+     * @param array<string,mixed>|null $settings
+     */
+    public static function sendMailable(array $to, \Illuminate\Mail\Mailable $mail, ?array $settings = null): ?string
+    {
+        $settings = $settings ?? self::settings();
 
         config([
             'mail.mailers.' . self::MAILER => [
@@ -240,22 +275,12 @@ class AdminNotifier
         ]);
         app('mail.manager')->purge(self::MAILER);
 
-        $server = self::serverLabel($settings);
-
         try {
-            Mail::mailer(self::MAILER)
-                ->to($to)
-                ->send(new SystemAlertMail(
-                    "[Pete Panel] {$subject}" . ($server !== '' ? " ({$server})" : ''),
-                    $alerts,
-                    $server,
-                    rtrim((string) $settings['panel_url'], '/'),
-                    (string) $settings['from_address'],
-                    (string) $settings['from_name']
-                ));
+            Mail::mailer(self::MAILER)->to($to)->send($mail);
         } catch (Throwable $e) {
             // The message can carry the SMTP reply, never the password.
-            $message = str_replace((string) $settings['smtp_password'], '***', $e->getMessage());
+            $password = (string) $settings['smtp_password'];
+            $message  = $password !== '' ? str_replace($password, '***', $e->getMessage()) : $e->getMessage();
             Log::error('Notification email failed: ' . $message);
             return $message;
         }

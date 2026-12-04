@@ -114,6 +114,7 @@ Route::post('login', 'Auth\LoginController@login')->middleware('throttle:login')
 // Two-factor authentication: the code step of the login, and each user's own settings
 Route::get('two-factor-challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');
 Route::post('two-factor-challenge', [TwoFactorController::class, 'verify'])->middleware('throttle:two-factor')->name('two-factor.verify');
+Route::post('two-factor-challenge/resend', [TwoFactorController::class, 'resend'])->middleware('throttle:two-factor')->name('two-factor.resend');
 Route::prefix('two-factor')->middleware('throttle:20,1')->group(function () {
     Route::get('/', [TwoFactorController::class, 'show'])->name('two-factor.show');
     Route::post('start', [TwoFactorController::class, 'start'])->name('two-factor.start');
@@ -121,6 +122,7 @@ Route::prefix('two-factor')->middleware('throttle:20,1')->group(function () {
     Route::post('cancel', [TwoFactorController::class, 'cancel'])->name('two-factor.cancel');
     Route::post('recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('two-factor.recovery');
     Route::post('disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
+    Route::post('send-code', [TwoFactorController::class, 'sendManageCode'])->name('two-factor.send-code');
 });
 Route::get('/logout', 'Auth\LoginController@logout');
 Route::get('/register', 'Auth\RegisterController@register');

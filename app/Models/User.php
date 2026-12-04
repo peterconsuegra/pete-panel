@@ -41,7 +41,11 @@ class User extends Authenticatable
 	/** Two-factor authentication is set up and confirmed (see App\Services\TwoFactor). */
 	public function hasTwoFactor(): bool
 	{
-		return $this->two_factor_confirmed_at !== null && ! empty($this->two_factor_secret);
+		if ($this->two_factor_confirmed_at === null) {
+			return false;
+		}
+
+		return $this->two_factor_method === 'email' || ! empty($this->two_factor_secret);
 	}
 	
     public function sites()

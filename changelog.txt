@@ -4,6 +4,17 @@ All rights reserved © WordPress Pete.
 This software is proprietary. Commercial licenses available at https://wordpresspete.com  
 
 ==================================================================
+Version 15.12 – 2026-12
+------------------------------------------------------------------
+- 🔐 Two-factor login by email: in "Two-factor login" each user now picks "Code by email" or
+  "Authenticator app" (two-factor stays optional). With email, every sign-in emails a 6-digit
+  code to the user's own address through the Notifications SMTP server (SendGrid), valid
+  10 minutes, once, 5 tries; "Send a new code" at most once a minute. Turning it off needs the
+  password and an emailed code. If the email cannot be sent, the page says so and a recovery
+  code still signs in. Needs the SMTP server set in Admin → Notifications (the alert switch can
+  stay off).
+
+==================================================================
 Version 15.11 – 2026-12
 ------------------------------------------------------------------
 - 🔐 Two-factor login: each user can turn it on in "Two-factor login" (sidebar) with any
