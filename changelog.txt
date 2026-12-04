@@ -4,6 +4,29 @@ All rights reserved © WordPress Pete.
 This software is proprietary. Commercial licenses available at https://wordpresspete.com  
 
 ==================================================================
+Version 15.10 – 2026-12 (unreleased)
+------------------------------------------------------------------
+- 🔔 New Admin → Notifications: Pete emails critical problems to the administrator through an
+  SMTP server, SendGrid by default (smtp.sendgrid.net:587, user "apikey", password = an API key
+  with Mail Send permission; the sender must be verified in SendGrid). Settings are stored
+  encrypted with APP_KEY. "Save and send a test email" checks them. Every alert also shows in
+  the panel (a red notice for admins on every page) until it is cleared.
+- Alerts:
+  • SSL: a certificate the nightly renewal (03:00 Bogotá, 30 days before expiry) could not renew,
+    with its expiry date; a reminder each night while it keeps failing; it clears itself once the
+    certificate renews. Also when renewals cannot run at all (license check failed).
+  • Suspicious files (new `php artisan security:scan-files`, daily 04:00 Bogotá): PHP files in
+    wp-content/uploads, .htaccess files there that make files run as PHP, web-shell code in PHP
+    files changed since the last scan, and WordPress core files that differ from wordpress.org
+    (wp core verify-checksums). One email per scan; a file is reported once per version.
+    `--dry-run` lists findings, `--full` reads every PHP file. Read-only: it never deletes.
+  • Attacks (new `php artisan security:watch-attacks`, hourly at :10): every IP the firewall
+    (ModSecurity) blocked at least 20 times (setting) since the last check, with attack types,
+    targeted sites and examples; each IP at most once a day.
+  • Panel login lockouts (5 failed logins in a minute), at most one email per 15 minutes.
+- Logs: storage/logs/schedule-scan-files.log, schedule-watch-attacks.log.
+
+==================================================================
 Version 15.9 – 2026-12
 ------------------------------------------------------------------
 - 🐳 The panel now checks its Docker stack (wp-pete-docker) and tells admins when it needs an

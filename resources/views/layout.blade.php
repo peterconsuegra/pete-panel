@@ -328,6 +328,10 @@ tr.row-flash > td {
                             <i class="bi bi-people"></i> Users
                     </a>
                         
+                    <a href="{{ route('admin.notifications') }}" class="list-group-item list-group-item-action sidebar-link @if($viewsw==='/notifications') active @endif">
+                            <i class="bi bi-bell"></i> Notifications
+                    </a>
+
                     <a href="/options" class="list-group-item list-group-item-action sidebar-link @if($viewsw==='options') active @endif">
                             <i class="bi bi-sliders2-vertical"></i> system variables
                     </a>
@@ -358,6 +362,11 @@ tr.row-flash > td {
              hidden when all is well; the update page shows the full status itself. --}}
         @if(auth()->check() && auth()->user()->isAdmin() && !request()->routeIs('admin.update'))
             @include('admin.partials.docker_stack', ['dockerStack' => \App\Services\DockerStack::status()])
+        @endif
+
+        {{-- Open critical alerts (failed SSL renewal, suspicious files, attacks, login lockouts) --}}
+        @if(auth()->check() && auth()->user()->isAdmin() && !request()->routeIs('admin.notifications'))
+            @include('admin.partials.system_alerts')
         @endif
 
         @yield('header')

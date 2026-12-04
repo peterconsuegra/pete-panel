@@ -5,6 +5,7 @@ use App\Http\Controllers\BaseController;
 use App\Http\Controllers\PluginController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\NotificationsController;
 
 /* ---------- Custom endpoints ---------- */
 
@@ -79,6 +80,12 @@ Route::prefix('admin')->group(function () {
     Route::post('/server/status/toggle', [AdminController::class, 'serverStatusToggle'])->name('admin.server.toggle');
 
     Route::get('/server/ssh', [AdminController::class, 'serverSSH'])->name('admin.server.ssh');
+
+    // Notifications: SMTP (SendGrid) settings + critical system alerts
+    Route::get('/notifications', [NotificationsController::class, 'index'])->name('admin.notifications');
+    Route::post('/notifications', [NotificationsController::class, 'update'])->name('admin.notifications.update');
+    Route::post('/notifications/resolve-all', [NotificationsController::class, 'resolveAll'])->name('admin.notifications.resolve_all');
+    Route::post('/notifications/{alert}/resolve', [NotificationsController::class, 'resolve'])->whereNumber('alert')->name('admin.notifications.resolve');
 
 });
 

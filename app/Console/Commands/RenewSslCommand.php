@@ -9,6 +9,8 @@ use App\Services\PeteOption;
 use App\Services\PeteService;
 use App\Services\SslCertificate;
 use Carbon\Carbon;
+use App\Models\SystemAlert;
+use App\Services\AdminNotifier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -45,6 +47,40 @@ class RenewSslCommand extends Command
         return $expiresAt === null || $expiresAt->lte(($now ?? now())->copy()->addDays($days));
     }
 
+    public static function alertFingerprint(string $domain): string
+    {
+        return 'ssl:' . strtolower($domain);
+    }
+
+    /**
+     * Tells the admin a certificate did not renew. The job runs every night, so while it
+     * keeps failing the admin gets one reminder a day (20 h cooldown) until it renews.
+     */
+    public static function alertFailure(Site $site, string $domain, ?Carbon $expiresAt): void
+    {
+        if ($expiresAt) {
+            $left  = (int) floor(now()->diffInHours($expiresAt, false) / 24);
+            $state = $expiresAt->isPast()
+                ? "Its certificate EXPIRED on {$expiresAt->toDateTimeString()} UTC: visitors see a security error now."
+                : "Its certificate expires on {$expiresAt->toDateTimeString()} UTC ({$left} days left).";
+        } else {
+            $state = 'The site serves no valid certificate for this domain.';
+        }
+
+        AdminNotifier::raise(
+            SystemAlert::TYPE_SSL_RENEWAL,
+            self::alertFingerprint($domain),
+            "SSL renewal failed for {$domain}",
+            "Pete could not renew the SSL certificate of {$domain}. {$state}\n\n"
+                . "Pete tries again every night at 03:00 (Bogotá). Common causes: the domain's DNS no longer points to this server, "
+                . "port 80 is blocked, or Let's Encrypt rate limits.\n\n"
+                . "To retry now: Pete Panel → WP Sites → {$domain} → Generate SSL. Details: storage/logs/laravel.log.",
+            ['domain' => $domain, 'expires_at' => $expiresAt?->toIso8601String()],
+            $site->id,
+            20
+        );
+    }
+
     public function handle(): int
     {
         $days   = max(1, (int) $this->option('days'));
@@ -59,6 +95,17 @@ class RenewSslCommand extends Command
             }
             if (! $this->pete->checkPeteLicense()) {
                 $this->error('This feature is only available in the PRO version.');
+                if (Site::query()->where('ssl', true)->exists()) {
+                    AdminNotifier::raise(
+                        SystemAlert::TYPE_SSL_BLOCKED,
+                        'ssl-renewal-blocked',
+                        'SSL certificates cannot renew: the Pete license check failed',
+                        "The daily SSL renewal stopped because the Pete PRO license could not be validated, so no certificate on this server will renew and sites will show security errors when they expire.\n\nCheck the license in Pete Panel. The check runs again every night.",
+                        [],
+                        null,
+                        20
+                    );
+                }
                 return self::FAILURE;
             }
         }
@@ -98,6 +145,9 @@ class RenewSslCommand extends Command
                 if (! self::isDue($expiresAt, $days)) {
                     $counts['valid']++;
                     $this->line("OK      {$domain}: valid until {$expiresAt->toDateTimeString()} UTC.");
+                    if (! $dryRun) {
+                        AdminNotifier::resolve(self::alertFingerprint($domain));
+                    }
                     continue;
                 }
 
@@ -124,10 +174,12 @@ class RenewSslCommand extends Command
                     $counts['renewed']++;
                     Log::info('SSL renewed from command.', ['site_id' => $site->id, 'domain' => $domain, 'expires_at' => $newUntil->toIso8601String()]);
                     $this->info("RENEWED {$domain}: valid until {$newUntil->toDateTimeString()} UTC.");
+                    AdminNotifier::resolve(self::alertFingerprint($domain));
                 } else {
                     $counts['failed']++;
                     Log::error('SSL renewal did not produce a new certificate.', ['site_id' => $site->id, 'domain' => $domain, 'certbot_ok' => $issued]);
                     $this->error("FAILED  {$domain}: no new certificate (see storage/logs/laravel.log); tried again on the next run.");
+                    self::alertFailure($site, $domain, $expiresAt);
                 }
             }
         });

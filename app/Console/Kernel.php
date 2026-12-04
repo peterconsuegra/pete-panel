@@ -20,7 +20,9 @@ class Kernel extends ConsoleKernel
         \App\Console\Commands\ClearPeteCache::class,
         \App\Console\Commands\ActivateSecurity::class,
          \App\Console\Commands\RenewSslCommand::class,
-        \App\Console\Commands\CleanWordPressImports::class
+        \App\Console\Commands\CleanWordPressImports::class,
+        \App\Console\Commands\ScanSuspiciousFiles::class,
+        \App\Console\Commands\WatchAttacks::class,
     ];
 
     /**
@@ -51,6 +53,25 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo(storage_path('logs/schedule-renew-ssl.log'))
             ->description('Pete: renew SSL certificates that expire within 30 days');
+
+        // Daily — scan WordPress sites for suspicious files; new findings email the admin (ScanSuspiciousFiles)
+        $schedule->command('security:scan-files')
+            ->dailyAt('04:00')
+            ->timezone('America/Bogota')
+            ->onOneServer()
+            ->withoutOverlapping(180)
+            ->runInBackground()
+            ->appendOutputTo(storage_path('logs/schedule-scan-files.log'))
+            ->description('Pete: scan WordPress sites for suspicious files');
+
+        // Hourly — IPs the firewall (ModSecurity) blocked many times email the admin (WatchAttacks)
+        $schedule->command('security:watch-attacks')
+            ->hourlyAt(10)
+            ->onOneServer()
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo(storage_path('logs/schedule-watch-attacks.log'))
+            ->description('Pete: alert on IPs the firewall blocked many times');
 
         // Hourly — delete uploaded import archives no running import uses (CleanWordPressImports)
         $schedule->command('wordpress-imports:clean')
