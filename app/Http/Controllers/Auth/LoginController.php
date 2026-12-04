@@ -32,8 +32,8 @@ class LoginController extends Controller
      * @var string
      */
     protected $redirectTo = '/';
-    protected $maxAttempts = 5;   // default is 5
-    protected $decayMinutes = 1;
+    protected $maxAttempts = 5;    // wrong passwords for one email + IP …
+    protected $decayMinutes = 15;  // … lock that pair for 15 minutes (fires Lockout → admin alert)
 
     /**
      * Create a new controller instance.
@@ -56,6 +56,23 @@ class LoginController extends Controller
 		}
 		
         return view('auth.login');
+    }
+
+    /**
+     * Correct password. With two-factor authentication on, the user is not signed
+     * in yet: the session only remembers who it is, and the code page finishes it.
+     */
+    protected function authenticated(Request $request, $user)
+    {
+        if ($user instanceof User && $user->hasTwoFactor()) {
+            $remember = $request->boolean('remember');
+            $this->guard()->logout();
+            $request->session()->regenerate();
+
+            return \App\Http\Controllers\TwoFactorController::beginChallenge($request, $user, $remember);
+        }
+
+        return null;
     }
 
     protected function validateLogin(Request $request)

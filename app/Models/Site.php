@@ -15,6 +15,7 @@ use App\Services\ApacheReloader;
 use App\Services\CertbotIssuer;
 use App\Services\OServer;
 use App\Services\SslCertificate;
+use App\Services\SiteHardening;
 
 class Site extends Model {
 
@@ -30,6 +31,9 @@ class Site extends Model {
 
         static::deleted(function (Site $site) {
             OServer::refresh_opcache();
+            if ($site->hardened) {
+                SiteHardening::forget($site); // its Apache file outlives the vhost otherwise
+            }
         });
     }
 	
@@ -300,6 +304,16 @@ class Site extends Model {
 		return $output;
 	}
 	
+	/** Graceful Apache reload that says whether Apache accepted the configuration. */
+	public static function reload_server_ok(): bool {
+		$os = (new PeteOption())->get_meta_value('os');
+		if ($os === 'docker') {
+			return ApacheReloader::graceful();
+		}
+		self::reload_server();
+		return true;
+	}
+
 	public static function restart_server() {
 		
 		$output = "";

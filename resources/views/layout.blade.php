@@ -301,6 +301,10 @@ tr.row-flash > td {
                     <i class="bi bi-shield-lock"></i> Security
                 </a>
 
+                <a href="{{ route('two-factor.show') }}" class="list-group-item list-group-item-action sidebar-link @if($viewsw==='/two-factor') active @endif">
+                    <i class="bi bi-phone-vibrate"></i> Two-factor login
+                </a>
+
               <a href="/wordpress-importer" class="list-group-item list-group-item-action sidebar-link @if($viewsw==='/wordpress-importer') active @endif">
                     <i class="bi bi-plug"></i> Import
               </a>

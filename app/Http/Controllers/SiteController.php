@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
+use App\Services\SiteHardening;
 
 class SiteController extends Controller {
 
@@ -67,6 +68,7 @@ class SiteController extends Controller {
 				'url'         => (string) $s->url,
 				'ssl'         => (bool) $s->ssl,
 				'backup_days' => (int) ($s->backup_days ?? 0),
+				'hardened'    => (bool) $s->hardened,
 				'created_at'  => optional($s->created_at)->toIso8601String(), // ← add
 			];
 		})->values();
@@ -76,6 +78,33 @@ class SiteController extends Controller {
 			'sitesPayload' => $sitesPayload,
 			'currentUser'  => $currentUser,
 			'viewsw'        => $viewsw,
+		]);
+	}
+
+	/** WP Sites → Hardening switch: extra WordPress security on or off (SiteHardening). */
+	public function updateHardening(Request $request, Site $site): JsonResponse
+	{
+		if (! \Gate::allows('sites.manage', $site)) {
+			return response()->json([
+				'error'   => true,
+				'message' => 'This area is restricted to administrators only. Please contact your admin if you need access..',
+			], 403);
+		}
+
+		$data = $request->validate(['hardened' => ['required', 'boolean']]);
+
+		try {
+			$data['hardened'] ? SiteHardening::enable($site) : SiteHardening::disable($site);
+		} catch (\Throwable $e) {
+			Log::warning('WordPress hardening could not be changed.', ['site_id' => $site->id, 'error' => $e->getMessage()]);
+			return response()->json(['error' => true, 'message' => $e->getMessage(), 'hardened' => (bool) $site->fresh()->hardened], 422);
+		}
+
+		return response()->json([
+			'ok'       => true,
+			'site_id'  => $site->id,
+			'hardened' => (bool) $site->hardened,
+			'message'  => $site->hardened ? "Hardening on for {$site->url}." : "Hardening off for {$site->url}.",
 		]);
 	}
 

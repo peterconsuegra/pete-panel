@@ -91,6 +91,7 @@
                                 <th>Project Name</th>
                                 <th>URL</th>
                                 <th class="text-center" width="70">SSL</th>
+                                <th class="text-center" width="110" title="Extra WordPress security: no PHP in uploads, XML-RPC closed, file editor off">Hardening</th>
                                 <th>Created</th>
                                 <th class="text-end" width="630">Actions</th>
                             </tr>
@@ -103,6 +104,7 @@
                           <td><div class="skel-row" style="width:160px"></div></td>
                           <td><div class="skel-row" style="width:300px"></div></td>
                           <td class="text-center"><div class="skel-row" style="width:24px; margin:0 auto"></div></td>
+                          <td class="text-center"><div class="skel-row" style="width:36px; margin:0 auto"></div></td>
                           <td><div class="skel-row" style="width:140px"></div></td>
                           <td class="text-end"><div class="skel-row" style="width:540px; float:right"></div></td>
                         </tr>
@@ -126,6 +128,20 @@
                           <td class="text-center">
                             <i v-if="site.ssl" class="bi bi-shield-check text-success" title="SSL enabled"></i>
                             <i v-else class="bi bi-shield-x text-danger" title="SSL disabled"></i>
+                          </td>
+
+                          <!-- Hardening switch -->
+                          <td class="text-center">
+                            <div class="d-inline-flex align-items-center gap-1">
+                              <span v-if="hardeningId === site.id" class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>
+                              <div v-else class="form-check form-switch m-0" :title="site.hardened ? 'Hardening on: click to turn it off' : 'Hardening off: click to turn it on'">
+                                <input class="form-check-input" type="checkbox" role="switch"
+                                       :id="`hardening_${site.name}`"
+                                       :checked="site.hardened"
+                                       :disabled="hardeningId !== null"
+                                       @click.prevent="toggleHardening(site)">
+                              </div>
+                            </div>
                           </td>
 
                            <td>
@@ -185,7 +201,7 @@
                       <!-- Empty state -->
                       <tbody v-else>
                         <tr>
-                          <td colspan="6" class="text-center p-5">
+                          <td colspan="7" class="text-center p-5">
                             <p class="lead mb-0">No sites found — create one to get started.</p>
                           </td>
                         </tr>
@@ -275,6 +291,7 @@ createApp({
       busyIds: new Set(),
       deletingId: null,
       flashId: null,
+      hardeningId: null,
 
       // bootstrap payload from server
       _bootstrapRows: @json($sitesPayload ?? []),
@@ -313,6 +330,7 @@ createApp({
           name: String(s.name ?? ''),
           url: String(s.url ?? ''),
           ssl: !!s.ssl,
+          hardened: !!s.hardened,
           backup_days: Number(s.backup_days ?? 0),
           created_at: s.created_at || null,
         }));
@@ -329,6 +347,46 @@ createApp({
     },
 
     isBusy(id) { return this.busyIds.has(Number(id)); },
+
+    /* ---------------- HARDENING ---------------- */
+    async toggleHardening(site) {
+      if (this.hardeningId !== null) return;
+      const turnOn = !site.hardened;
+      const msg = turnOn
+        ? `Turn on WordPress hardening for ${site.url}?\n\n`
+          + @json(\App\Services\SiteHardening::summary()).map(l => '• ' + l).join('\n')
+          + `\n\nYou can turn it off here at any time.`
+        : `Turn off WordPress hardening for ${site.url}?`;
+      if (!confirm(msg)) return;
+
+      this.hardeningId = site.id;
+      const csrf = document.querySelector('meta[name="csrf-token"]').content;
+      try {
+        const res = await fetch(`/sites/${site.id}/hardening`, {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': csrf,
+          },
+          body: JSON.stringify({ hardened: turnOn }),
+        });
+        let data = {};
+        try { data = await res.json(); } catch {}
+        if (typeof data.hardened === 'boolean') site.hardened = data.hardened;
+        if (!res.ok || data.error) {
+          window.toast?.(data.message || 'Hardening could not be changed.', 'error');
+          return;
+        }
+        window.toast?.(data.message || 'Saved.', 'success');
+      } catch (e) {
+        window.toast?.('Network error. Please try again.', 'error');
+      } finally {
+        this.hardeningId = null;
+      }
+    },
 
     /* ---------------- SSL ---------------- */
     async generateSSL(id) {

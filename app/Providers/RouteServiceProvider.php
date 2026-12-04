@@ -34,7 +34,15 @@ class RouteServiceProvider extends ServiceProvider
             $key = sprintf('login:%s|%s', $request->ip(), mb_strtolower($request->input('email', '')));
             return [
                 Limit::perMinute(5)->by($key),
+                // Many emails from one IP (password spraying)
+                Limit::perHour(60)->by('login-ip:' . $request->ip()),
             ];
+        });
+
+        // The two-factor code step: 5 tries a minute per IP (the step itself
+        // also sends the user back to the password after 5 wrong codes).
+        RateLimiter::for('two-factor', function (Request $request) {
+            return Limit::perMinute(5)->by('two-factor:' . $request->ip());
         });
     }
 

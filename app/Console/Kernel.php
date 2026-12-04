@@ -22,6 +22,7 @@ class Kernel extends ConsoleKernel
          \App\Console\Commands\RenewSslCommand::class,
         \App\Console\Commands\CleanWordPressImports::class,
         \App\Console\Commands\ScanSuspiciousFiles::class,
+        \App\Console\Commands\DisableTwoFactor::class,
         \App\Console\Commands\WatchAttacks::class,
     ];
 

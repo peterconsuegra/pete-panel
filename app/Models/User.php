@@ -20,6 +20,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password', 'remember_token',
+        'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step',
     ];
 
     /**
@@ -29,11 +30,18 @@ class User extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'two_factor_confirmed_at' => 'datetime',
     ];
 	
 	public function isAdmin(): bool
 	{
 		return (bool) $this->admin;
+	}
+
+	/** Two-factor authentication is set up and confirmed (see App\Services\TwoFactor). */
+	public function hasTwoFactor(): bool
+	{
+		return $this->two_factor_confirmed_at !== null && ! empty($this->two_factor_secret);
 	}
 	
     public function sites()

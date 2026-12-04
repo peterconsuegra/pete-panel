@@ -6,6 +6,7 @@ use App\Http\Controllers\PluginController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\NotificationsController;
+use App\Http\Controllers\TwoFactorController;
 
 /* ---------- Custom endpoints ---------- */
 
@@ -45,6 +46,10 @@ Route::prefix('sites')->group(function () {
 
     Route::patch('{site}/backup-settings', [SiteController::class, 'updateBackupSettings'])
         ->name('sites.backup.settings');
+
+    Route::patch('{site}/hardening', [SiteController::class, 'updateHardening'])
+        ->whereNumber('site')
+        ->name('sites.hardening');
 
 });
 
@@ -101,11 +106,22 @@ Route::get('/', function () {
     return redirect('/sites');
 });
 
-Route::post('login', 'Auth\LoginController@login')->middleware('throttle:login');
-
 //AUTH ROUTES
 Route::get('login', 'Auth\LoginController@showLoginForm')->name('login');
-Route::post('login', 'Auth\LoginController@login');
+// One POST login route: a second registration without throttle:login used to replace this one.
+Route::post('login', 'Auth\LoginController@login')->middleware('throttle:login');
+
+// Two-factor authentication: the code step of the login, and each user's own settings
+Route::get('two-factor-challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');
+Route::post('two-factor-challenge', [TwoFactorController::class, 'verify'])->middleware('throttle:two-factor')->name('two-factor.verify');
+Route::prefix('two-factor')->middleware('throttle:20,1')->group(function () {
+    Route::get('/', [TwoFactorController::class, 'show'])->name('two-factor.show');
+    Route::post('start', [TwoFactorController::class, 'start'])->name('two-factor.start');
+    Route::post('confirm', [TwoFactorController::class, 'confirm'])->name('two-factor.confirm');
+    Route::post('cancel', [TwoFactorController::class, 'cancel'])->name('two-factor.cancel');
+    Route::post('recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('two-factor.recovery');
+    Route::post('disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
+});
 Route::get('/logout', 'Auth\LoginController@logout');
 Route::get('/register', 'Auth\RegisterController@register');
 Route::get('register', 'Auth\RegisterController@showRegistrationForm')->name('register');
