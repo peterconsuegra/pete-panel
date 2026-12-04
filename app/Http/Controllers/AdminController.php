@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Services\DockerStack;
 use App\Models\Option;
 use App\Services\OServer;
 use App\Services\PeteOption;
@@ -86,6 +87,7 @@ class AdminController extends Controller
             'checkedAt'    => Carbon::now()->toDayDateTimeString(),
             'viewsw'       => '/sites',
             'currentUser' => Auth::user(),
+            'dockerStack'  => DockerStack::status(true),
         ]);
     }
 

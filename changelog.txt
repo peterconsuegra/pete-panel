@@ -4,6 +4,20 @@ All rights reserved © WordPress Pete.
 This software is proprietary. Commercial licenses available at https://wordpresspete.com  
 
 ==================================================================
+Version 15.9 – 2026-12
+------------------------------------------------------------------
+- 🐳 The panel now checks its Docker stack (wp-pete-docker) and tells admins when it needs an
+  update. Updating the panel never updated the stack: Apache and its scripts only change on the
+  server, with `git pull` + a rebuild. The update page shows the stack version and the exact
+  command; other pages warn only when something is wrong.
+- Stack 1.1 fixes Apache losing its internal scripts after a server restart: the panel's Apache
+  reloads, SSL issuing and security toggles then failed with 503, so new or imported sites never
+  went live. Update the stack once from the server folder (Apache restarts for a few seconds):
+    cd /opt/pete-panel && git pull && docker compose build apache && docker compose up -d --no-deps apache
+- When an Apache reload fails, admins now see a warning with the command that fixes it, instead
+  of the failure staying in the log.
+
+==================================================================
 Version 15.8 – 2026-11
 ------------------------------------------------------------------
 - 🧹 WordPress imports no longer pile up in storage/app/wordpress-imports: each import deletes

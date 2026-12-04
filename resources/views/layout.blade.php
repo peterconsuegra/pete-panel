@@ -354,6 +354,12 @@ tr.row-flash > td {
         {{-- Version update notice placeholder (kept) --}}
         <div id="update_area_info"></div>
 
+        {{-- Docker stack problems (outdated image, Apache CGIs down, failed reload): admins only,
+             hidden when all is well; the update page shows the full status itself. --}}
+        @if(auth()->check() && auth()->user()->isAdmin() && !request()->routeIs('admin.update'))
+            @include('admin.partials.docker_stack', ['dockerStack' => \App\Services\DockerStack::status()])
+        @endif
+
         @yield('header')
         @yield('content')
     </main>

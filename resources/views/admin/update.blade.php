@@ -49,6 +49,9 @@
                         </div>
                     @endif
 
+                    {{-- Docker stack: updated on the server, not by the button below --}}
+                    @include('admin.partials.docker_stack', ['dockerStack' => $dockerStack, 'alwaysShow' => true])
+
                     {{-- meta info --}}
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
