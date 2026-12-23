@@ -120,6 +120,7 @@ class ScriptSecretsTest extends PanelTestCase
         $site->user_id  = auth()->id();
         $site->url      = 'new.example.com';
         $site->app_name = 'WordPress';
+        $site->set_project_name($site->url);
         $site->create_wordpress();
 
         $run      = $this->runner->only('create.sh');
@@ -141,6 +142,7 @@ class ScriptSecretsTest extends PanelTestCase
         $site          = new Site();
         $site->user_id = $this->user()->id;
         $site->url     = 'new.example.com';
+        $site->set_project_name($site->url);
 
         try {
             $site->create_wordpress();

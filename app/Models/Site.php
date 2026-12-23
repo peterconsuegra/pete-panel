@@ -198,33 +198,41 @@ class Site extends Model {
 		return $wp_pass;
 	}
 	
+	/** Folders of the web root and Apache files that belong to Pete itself, never to a site. */
+	private const RESERVED_NAMES = [
+		'pete', 'pete2', 'wwwlog', 'html', 'ssl', 'localhost', 'filemanager', 'phpmyadmin',
+		'000-default', '000-pete', 'default-ssl', 'pete-sync-backup',
+	];
+
+	/** The site's folder, vhost and log name: its URL in lower case, without spaces and dots. */
+	public static function projectName(string $url): string
+	{
+		return strtolower(str_replace('.', '', (string) preg_replace('/\s+/', '', $url)));
+	}
+
+	/** Whether a new site may use this name: not Pete's and not another site's. */
+	public static function isNameFree(string $name): bool
+	{
+		return $name !== ''
+			&& ! in_array(strtolower($name), self::RESERVED_NAMES, true)
+			&& ! self::query()->whereRaw('LOWER(name) = ?', [strtolower($name)])->exists();
+	}
+
 	public function set_project_name($url){
-		$this->name = preg_replace("/\s+/", "", $url);
-		$this->name = str_replace(".","",$this->name);
+		$this->name = self::projectName((string) $url);
 	}
-	
-	public function set_url($url){
-		
-		$pete_options = new PeteOption();
-		$this->url = preg_replace("/\s+/", "", $url);
-		$this->url = str_replace("http://","",$url);
-		$this->url = str_replace("www.","",$url);
-		
-		if($pete_options->get_meta_value('domain_template')){
-			$this->url = $this->url . "." . $pete_options->get_meta_value('domain_template');
+
+	/**
+	 * Every new site passes here before it touches the disk. Forms already check it (App\Rules\SiteUrl),
+	 * but a queued import or clone runs later, when another one may have taken the name.
+	 */
+	protected function requireFreeName(): void
+	{
+		if (! $this->exists && ! self::isNameFree((string) $this->name)) {
+			throw new \RuntimeException("The folder name {$this->name} is already in use. Nothing was changed.");
 		}
 	}
 	
-	
-	
-	public function is_the_name_forbidden(){
-		$forbidden_names = array("filemanager", "ssl", "localhost", "pete", "pete2","html", "Pete", "Pete2");
-		if (in_array($this->name, $forbidden_names)) {
-			return true;
-		}else{
-			return false;
-		}
-	}
 	public function is_the_url_forbidden(){
 		$forbidden_names = array("pete.wordpresspete.com","dashboard.wordpresspete.com","www.wordpresspete.com","pete.petetesting.com");
 		if (in_array($this->url, $forbidden_names)) {
@@ -417,6 +425,8 @@ class Site extends Model {
 	
 	public function create_wordpress()
 	{
+		$this->requireFreeName();
+
 		$pete_options     = new PeteOption();
 		$app_root         = $pete_options->get_meta_value('app_root');
 		$mysql_bin        = $pete_options->get_meta_value('mysql_bin');
@@ -569,6 +579,7 @@ class Site extends Model {
 	{
 		// Derive project name from the final URL
 		$this->set_project_name($this->url);
+		$this->requireFreeName();
 
 		$pete_options    = new \App\Services\PeteOption();
 		$app_root        = $pete_options->get_meta_value('app_root');
@@ -654,7 +665,7 @@ class Site extends Model {
 				$file_route = "$base_path/public/uploads/$this->zip_file_url";
 			}
 			$type = "none";
-		} else if (strpos((string)$args['template'], 'http') !== false) {
+		} else if (preg_match('#^https?://#i', (string)$args['template'])) {
 			$type = "url";
 			$file_route = (string)$args['template'];
 		} else {

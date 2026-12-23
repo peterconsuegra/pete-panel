@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Services\PeteOption;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller as BaseController;
@@ -58,7 +59,7 @@ class PluginController extends Controller
      /**
      * Install a Pete plugin via Composer and register the sidebar entry.
      */
-    public function runPluginInstallScript(Request $request): RedirectResponse
+    public function runPluginInstallScript(Request $request): RedirectResponse|JsonResponse
     {
         if (! Gate::allows('user.admin')) {
 
@@ -91,7 +92,7 @@ class PluginController extends Controller
     /**
      * Uninstall a Pete plugin and remove its sidebar entry.
      */
-    public function runPluginUninstallScript(Request $request): RedirectResponse
+    public function runPluginUninstallScript(Request $request): RedirectResponse|JsonResponse
     {
         if (! Gate::allows('user.admin')) {
             if (request()->expectsJson()) {
@@ -121,7 +122,7 @@ class PluginController extends Controller
      /**
      * Update an installed Pete plugin (Composer update + option version).
      */
-    public function runPluginUpdateScript(Request $request): RedirectResponse
+    public function runPluginUpdateScript(Request $request): RedirectResponse|JsonResponse
     {
        if (! Gate::allows('user.admin')) {
 

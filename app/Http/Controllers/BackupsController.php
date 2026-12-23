@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Routing\Controller;
+use App\Rules\SiteUrl;
 use App\Services\PeteService;
 use App\Services\ScriptRunner;
 use Illuminate\Support\Facades\Gate;
@@ -153,11 +154,10 @@ class BackupsController extends Controller
 				'required',
 				'max:255',
 				// Must be a domain like example.com or sub.example.co.uk (no scheme, no trailing dot)
-				'regex:/^(?!\-)(?:[a-z0-9\-]+\.)+[a-z]{2,}$/i',
+				new SiteUrl(),
 				\Illuminate\Validation\Rule::unique('sites', 'url'),
 			],
 		], [
-			'backup_domain.regex' => 'Please enter a valid domain, e.g. mysite.com or sub.mysite.org',
 		], [
 			'backup_domain' => 'destination URL',
 		]);

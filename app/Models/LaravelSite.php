@@ -63,6 +63,8 @@ class LaravelSite extends Site
 	 */
     public function create_laravel(): ScriptResult {
 
+		$this->requireFreeName();
+
 		$pete_options = new PeteOption();
 		$debug = env('PETE_DEBUG');
 

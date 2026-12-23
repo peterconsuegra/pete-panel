@@ -13,6 +13,7 @@ use App\Services\OServer;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
+use App\Rules\SiteUrl;
 use App\Services\PeteService;
 use App\Services\ScriptRunner;
 use Illuminate\Routing\Controller;
@@ -262,11 +263,10 @@ class SiteController extends Controller {
 		$v = \Validator::make($input, [
 			'site_to_clone_id' => ['required', 'integer', 'exists:sites,id'],
 			'site_url' => [
-				'required', 'max:255', 'regex:/^(?!\-)(?:[a-z0-9\-]+\.)+[a-z]{2,}$/i',
+				'required', 'max:255', new SiteUrl(),
 				Rule::unique('sites', 'url'),
 			],
 		], [
-			 'site_url.regex' => 'Please enter a valid domain, e.g. mysite.com or sub.mysite.org',
 		], [
 			'site_to_clone_id' => 'site to clone',
 			'site_url'         => 'destination URL',
@@ -360,7 +360,7 @@ class SiteController extends Controller {
 		'url' => [
 			'required',
 			'max:255',
-			'regex:/^(?!\-)(?:[a-z0-9\-]+\.)+[a-z]{2,}$/i',
+			new SiteUrl(),
 			Rule::unique('sites', 'url'),
 		],
 	]);
@@ -460,7 +460,7 @@ class SiteController extends Controller {
 }
 	
 	
-	public function destroy(Request $request, Site $site): Response|RedirectResponse
+	public function destroy(Request $request, Site $site): Response|RedirectResponse|JsonResponse
 	{
 		$user = Auth::user();
 
@@ -509,7 +509,7 @@ class SiteController extends Controller {
 		}
 	}
 
-	public function logs(Request $request, Site $site): View
+	public function logs(Request $request, Site $site): View|RedirectResponse|JsonResponse
     {
         $currentUser = Auth::user();
 		$viewsw      = 'sites';

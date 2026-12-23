@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\Site;
 use App\Services\OServer;
 use App\Services\PeteOption;
+use App\Rules\SiteUrl;
 use App\Services\PeteService;
 use App\Services\ScriptRunner;
 use Illuminate\Contracts\View\View as View;
@@ -15,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -180,14 +182,13 @@ final class WordPressImporterController extends Controller
                 'url'            => [
                     'required',
                     'max:255',
-                    'regex:/^(?!\-)(?:[a-z0-9\-]+\.)+[a-z]{2,}$/i',
+                    new SiteUrl(),
                     \Illuminate\Validation\Rule::unique('sites', 'url'),
                 ],
                 'backup_file'    => ['nullable', 'file', 'mimes:zip,tar,gz,tgz'],
                 'big_file_route' => ['nullable', 'string'],
             ],
             [
-                'url.regex' => 'Please enter a valid domain, e.g. mysite.com or sub.mysite.org',
             ],
             [
                 'url' => 'destination URL',
@@ -305,6 +306,16 @@ final class WordPressImporterController extends Controller
 
             if (!is_file($path) || !is_readable($path)) {
                 Log::warning('Server path not readable or not a file.', ['path' => $serverPath, 'real' => $real, 'user_id' => Auth::id()]);
+                return false;
+            }
+
+            // Pete's own folder holds every customer's backups: only an administrator may import
+            // from there. Everybody else may use what they uploaded with this form.
+            $uploads = realpath(Storage::path(self::UPLOAD_DIR)); // false until the first upload
+            if (! Gate::allows('user.admin')
+                && str_starts_with($path, realpath(base_path()) . '/')
+                && ($uploads === false || ! str_starts_with($path, $uploads . '/'))) {
+                Log::warning('Server path not allowed for this user.', ['path' => $path, 'user_id' => Auth::id()]);
                 return false;
             }
             return $path;

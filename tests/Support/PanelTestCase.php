@@ -69,6 +69,21 @@ abstract class PanelTestCase extends TestCase
         parent::tearDown();
     }
 
+    /** As on a server with a licence: any number of sites, and the importer open. */
+    protected function withLicence(): void
+    {
+        $this->app->instance(PeteService::class, new class extends PeteService {
+            public function renewLicenseIfNeeded(): void
+            {
+            }
+
+            public function checkPeteLicense(): string
+            {
+                return 'YES';
+            }
+        });
+    }
+
     protected function user(bool $admin = false): User
     {
         return User::create([

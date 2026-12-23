@@ -606,17 +606,13 @@ class PeteService
     }
 
     public function isTheURLForbidden($url){
-		$forbiddenURLs = $this->options->get('forbidden_urls');
-        if(isset($forbiddenURLs)){
-            $forbiddenURLsArray = explode(",",$forbiddenURLs);
-            if (in_array($url, $forbiddenURLsArray)) {
-                return true;
-            }else{
-                return false;
-            }
-        }else{
-            return false;
-        }
+		// Option "forbidden_urls": a list separated by commas.
+		$forbidden = array_map(
+			fn (string $item): string => strtolower(trim($item)),
+			explode(',', (string) ($this->options->get('forbidden_urls')->option_value ?? ''))
+		);
+
+		return in_array(strtolower((string) $url), array_filter($forbidden), true);
 	}
 
     public function forgetPluginsCache(): void

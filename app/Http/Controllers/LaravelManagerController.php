@@ -10,6 +10,7 @@ use App\Models\LaravelSite;
 use App\Services\PeteOption;
 use Symfony\Component\HttpFoundation\Response;
 use App\Services\GitSource;
+use App\Rules\SiteUrl;
 use App\Services\PeteService;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -137,11 +138,10 @@ class LaravelManagerController extends Controller
             'url' => [
                 'required',
                 'max:255',
-                'regex:/^(?!\-)(?:[a-z0-9\-]+\.)+[a-z]{2,}$/i',
+                new SiteUrl(),
                 Rule::unique('sites', 'url'),
             ],
         ], [
-            'url.regex' => 'Please enter a valid domain, e.g. myapp.example.com or sub.mysite.org',
             'laravel_git.required'        => 'Repository URL is required for Import.',
             'laravel_git_branch.required' => 'Branch is required for Import.',
             'selected_version.required'   => 'Please select a Laravel version.',
