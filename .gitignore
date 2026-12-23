@@ -44,3 +44,6 @@ mod_sec_report/modsec-audit.html
 prompt.env
 prompt.txt
 .phpunit.cache/
+
+# Python environments: the firewall report uses the server's python3-jinja2
+venv/
