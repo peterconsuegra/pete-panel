@@ -1,3 +1,6 @@
+@php
+    $viewsw = $viewsw ?? ''; // error pages have no active menu entry
+@endphp
 <!doctype html>
 <html lang="en">
 <head>
@@ -289,9 +292,11 @@ tr.row-flash > td {
                     <i class="bi bi-window"></i> WP Sites
                 </a>
 
+                @can('user.admin')
                 <a href="{{ route('lm.index') }}" class="list-group-item list-group-item-action sidebar-link @if($viewsw==='/laravel-manager') active @endif">
                     <i class="bi bi-braces"></i> Laravel Sites
                 </a>
+                @endcan
 
                 <a href="/backups" class="list-group-item list-group-item-action sidebar-link @if($viewsw==='backups') active @endif">
 					<i class="bi bi-cloud-arrow-up"></i> Backup

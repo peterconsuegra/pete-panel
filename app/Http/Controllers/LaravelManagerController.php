@@ -27,6 +27,26 @@ class LaravelManagerController extends Controller
         $this->middleware('auth');
         $this->pete = $pete;
 		$this->peteOptions = $peteOptions;
+
+        // Admins only: importing a repository runs its Composer scripts, and Laravel sites have
+        // no owner (user_id), so there is nothing to check a customer's permission against.
+        $this->middleware(function ($request, $next) {
+            if (Gate::allows('user.admin')) {
+                return $next($request);
+            }
+
+            $message = 'This area is restricted to administrators only. Please contact your admin if you need access..';
+
+            return $request->expectsJson()
+                ? response()->json(['error' => true, 'message' => $message], 403)
+                : abort(403, $message);
+        });
+    }
+
+    /** The Laravel site with this id; 404 for any other kind of site (they share one table). */
+    private function laravelSite(int $id): LaravelSite
+    {
+        return LaravelSite::where('app_name', 'Laravel')->findOrFail($id);
     }
 
     public function index()
@@ -154,7 +174,7 @@ class LaravelManagerController extends Controller
 
     public function logs(int $id)
     {
-        $site = LaravelSite::findOrFail($id);
+        $site = $this->laravelSite($id);
 
         // server logs (optional), pass paths/content like you do now
         $web_server_error_file         = '/var/log/apache2/error.log';
@@ -180,7 +200,7 @@ class LaravelManagerController extends Controller
             'site_id' => ['required', 'integer', 'exists:sites,id'],
         ]);
 
-        $site = LaravelSite::findOrFail((int) $data['site_id']);
+        $site = $this->laravelSite((int) $data['site_id']);
 
         try {
             // If you want to run your removal script too, uncomment:
@@ -213,15 +233,7 @@ class LaravelManagerController extends Controller
         $currentUser = Auth::user();
 
         /** @var LaravelSite $site */
-        $site = LaravelSite::findOrFail((int) $request->input('site_id'));
-
-        // If you have a policy for sites.manage, enforce it (matches WPL controller)
-        if (class_exists(\Illuminate\Support\Facades\Gate::class) && ! Gate::allows('sites.manage', $site)) {
-            return response()->json([
-                'error'   => true,
-                'message' => 'You are not authorized to manage this site.',
-            ], 403);
-        }
+        $site = $this->laravelSite((int) $request->input('site_id'));
 
         // Optimistically mark SSL and kick off cert generation
         $site->ssl = true;
