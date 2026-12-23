@@ -1,0 +1,53 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  phpunit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: test-only
+          MARIADB_DATABASE: pete_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: pete_test
+      DB_USERNAME: root
+      DB_PASSWORD: test-only
+      PETE_ROOT_PASS: test-only
+      PETE_DEBUG: active
+      APACHE_RELOAD_URL: http://127.0.0.1:9/none
+      APACHE_RELOAD_SECRET: test-only-reload-secret
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq python3-jinja2
+      - run: bash tests/ci.sh
+
+  shellcheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Unused variables and old flags that callers still send (SC2034, SC2213, SC2220) are fine.
+      - run: shellcheck -x -S warning -e SC2034,SC2213,SC2220 scripts/*.sh tests/*.sh
