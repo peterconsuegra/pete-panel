@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import sys, argparse, json, codecs, shlex, datetime, gzip, re, collections
-from jinja2 import Template
+from jinja2 import Environment
 
 # --- New, regex-based ModSecurity message parser ---------------------
 _PAIR_RE = re.compile(r'\[(\w+)\s+"([^"]*)"\]')  # captures [key "value"]
@@ -136,7 +136,8 @@ def summarize(entries):
 
 def output(entries):
     with open("mod_sec_report.tpl") as f:
-        template = Template(f.read())
+        # autoescape: nearly every value here was sent by a visitor
+        template = Environment(autoescape=True).from_string(f.read())
     summary = summarize(entries)
     print(template.render(entries=entries, summary=summary))
 

@@ -67,7 +67,12 @@ final class BaseController extends Controller
         $filePath = base_path() . '/storage/logs/modsec-audit.html';
         Log::info("FILE PATH {$filePath}");
 
-        return response(file_get_contents($filePath), 200, ['Content-Type' => 'text/html']);
+        // The report is made from what visitors sent. In a sandbox its filters work, but the page has
+        // no access to the panel or its session.
+        return response(file_get_contents($filePath), 200, [
+            'Content-Type'            => 'text/html; charset=UTF-8',
+            'Content-Security-Policy' => 'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox',
+        ]);
     }
 
     /**
