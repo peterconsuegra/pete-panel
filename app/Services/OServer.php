@@ -10,7 +10,7 @@ class OServer
 {
 	public static function refresh_opcache()
 	{
-		app(ScriptRunner::class)->run('refresh_opcache.sh', sudo: true);
+		app(ScriptRunner::class)->run('refresh_opcache.sh');
 	}
 
 	/** @return array{0:string,1:?string} the server's SSH public key, or why it cannot be read */
@@ -32,15 +32,14 @@ class OServer
 		if(file_exists($copy))
 		    unlink($copy);
 
-		app(ScriptRunner::class)->run('print_security_report.sh', ['-b' => base_path()], sudo: true);
+		app(ScriptRunner::class)->run('print_security_report.sh', ['-b' => base_path()]);
 	}
 
 	public static function truncate_security_log(int $lines = 50000, ?int $bytes = null): void
 	{
 		app(ScriptRunner::class)->run(
 			'truncate_modsec_log.sh',
-			$bytes !== null ? ['-c' => $bytes] : ['-n' => $lines],
-			sudo: true
+			$bytes !== null ? ['-c' => $bytes] : ['-n' => $lines]
 		);
 	}
 
@@ -102,7 +101,7 @@ class OServer
 			'-v' => (new PeteOption())->get_meta_value('server'),
 			'-s' => $sw,
 			'-k' => env('PETE_DEBUG'),
-		], sudo: true)->successful();
+		])->successful();
 	}
 
 	private static function requireOnOff(string $sw): void

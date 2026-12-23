@@ -40,10 +40,9 @@ class ScriptRunner
         array $secrets = [],
         array $environment = [],
         ?float $timeout = self::DEFAULT_TIMEOUT,
-        bool $sudo = false,
     ): ScriptResult {
         $path    = base_path('scripts/' . $script);
-        $command = $sudo ? ['sudo', './' . basename($path)] : ['./' . basename($path)];
+        $command = ['./' . basename($path)];
 
         foreach ($options as $flag => $value) {
             $command[] = (string) $flag;

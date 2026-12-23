@@ -1,36 +1,33 @@
 #!/bin/bash
+# Make the firewall report: storage/logs/modsec-audit.html from Apache's audit log.
+# Usage: print_security_report.sh -b PETE_FOLDER   (as www-data; no sudo)
 set -euo pipefail
 
-BASE_PATH=""
-while getopts "b:" opt; do
-  case "$opt" in
-    b) BASE_PATH="${OPTARG}" ;;
-  esac
+base_path=""
+while getopts "b:" option; do
+	case "${option}" in
+	b) base_path=${OPTARG} ;;
+	*) ;;
+	esac
 done
 
-if [[ -z "${BASE_PATH}" ]]; then
-  echo "Usage: $0 -b /absolute/base/path" >&2
-  exit 2
+if [[ -z "$base_path" ]]; then
+	echo "Usage: $0 -b PETE_FOLDER" >&2
+	exit 64
 fi
 
-SRC="/var/log/apache2/modsec_audit.log"
-DST="${BASE_PATH}/storage/logs/modsec_audit.log"
-OUT="${BASE_PATH}/storage/logs/modsec-audit.html"
-GEN="${BASE_PATH}/mod_sec_report/mod_sec_report"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-# Copy current audit log (don’t remove the dst first; just overwrite)
-echo "Copying ${SRC} -> ${DST}"
-install -o www-data -g www-data -m 0640 /dev/null "${DST}" || true
-cp -f "${SRC}" "${DST}"
-chown www-data:www-data "${DST}" || true
+copy="$base_path/storage/logs/modsec_audit.log"
+report="$base_path/storage/logs/modsec-audit.html"
+new="$(mktemp "$base_path/storage/logs/modsec-audit.XXXXXX")"
+trap 'rm -f -- "$new"' EXIT
 
-# Generate report
-echo "Generating ${OUT}"
-tmp_html="$(mktemp)"
-pushd "${BASE_PATH}/mod_sec_report" >/dev/null
-"./mod_sec_report" "${DST}" > "${tmp_html}"
-popd >/dev/null
+rm -f -- "$copy"
+pete_modsec_log print >"$copy"
 
-install -o www-data -g www-data -m 0644 "${tmp_html}" "${OUT}"
-rm -f "${tmp_html}"
-echo "Done: ${OUT}"
+(cd "$base_path/mod_sec_report" && ./mod_sec_report "$copy") >"$new"
+
+chmod 644 "$new"
+mv -f -- "$new" "$report"
+echo "Done: $report"

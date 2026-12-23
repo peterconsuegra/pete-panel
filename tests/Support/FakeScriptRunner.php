@@ -8,7 +8,7 @@ use App\Services\ScriptRunner;
 /** Records what would run instead of running it. */
 class FakeScriptRunner extends ScriptRunner
 {
-    /** @var list<array{script:string,options:array,secrets:array,environment:array,timeout:?float,sudo:bool}> */
+    /** @var list<array{script:string,options:array,secrets:array,environment:array,timeout:?float}> */
     public array $runs = [];
 
     /** @var list<array{file:string,options:array}> */
@@ -23,9 +23,8 @@ class FakeScriptRunner extends ScriptRunner
         array $secrets = [],
         array $environment = [],
         ?float $timeout = self::DEFAULT_TIMEOUT,
-        bool $sudo = false,
     ): ScriptResult {
-        $this->runs[] = compact('script', 'options', 'secrets', 'environment', 'timeout', 'sudo');
+        $this->runs[] = compact('script', 'options', 'secrets', 'environment', 'timeout');
         $result       = $this->results[$script] ?? new ScriptResult();
 
         return is_callable($result) ? $result($options, $secrets) : $result;

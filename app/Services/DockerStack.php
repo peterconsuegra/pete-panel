@@ -25,8 +25,15 @@ class DockerStack
      * Oldest stack this panel is happy with. 1.1: Apache survives restarts (stale
      * mod_cgid socket). 1.3: passwords and API keys masked in the firewall log, and
      * the reload CGI reports a config Apache rejected (WP Sites → Hardening undoes it).
+     * 1.4: the PHP container's start-up and permissions, with a helper for the firewall log.
      */
-    public const REQUIRED_VERSION = '1.3';
+    public const REQUIRED_VERSION = '1.4';
+
+    /**
+     * Only in the PHP image, from stack 1.4 on. The version above comes from the Apache image, so
+     * this tells whether the PHP one was rebuilt too.
+     */
+    public const PHP_IMAGE_MARK = '/usr/local/sbin/pete-modsec-log';
 
     public const STATE_OK          = 'ok';
     public const STATE_OUTDATED    = 'outdated';     // image older than REQUIRED_VERSION
@@ -39,7 +46,7 @@ class DockerStack
     private const RELOAD_FAILED_KEY = 'pete.docker_stack.reload_failed_at';
 
     /**
-     * @return array{state:string, version:?string, http:?int, required:string, reload_failed_at:?string}
+     * @return array{state:string, version:?string, http:?int, required:string, php_outdated:bool, reload_failed_at:?string}
      */
     public static function status(bool $fresh = false): array
     {
@@ -86,7 +93,7 @@ class DockerStack
     public static function updateCommand(): string
     {
         return 'cd ' . self::commandFolder()
-            . ' && git pull && docker compose build apache && docker compose up -d --no-deps apache';
+            . ' && git pull && docker compose build apache php && docker compose up -d --no-deps apache php';
     }
 
     public static function restartCgiCommand(): string
@@ -108,6 +115,7 @@ class DockerStack
             'version'  => null,
             'http'     => null,
             'required' => self::REQUIRED_VERSION,
+            'php_outdated' => ! is_file((string) config('pete.php_image_mark', self::PHP_IMAGE_MARK)),
         ];
 
         if ((string) (new PeteOption())->get_meta_value('os') !== 'docker') {
@@ -138,7 +146,7 @@ class DockerStack
             $result['state'] = self::STATE_CGI_DOWN;
         } elseif (!$response->successful()) {
             $result['state'] = self::STATE_UNREACHABLE;
-        } elseif ($result['version'] === null || version_compare($result['version'], self::REQUIRED_VERSION, '<')) {
+        } elseif ($result['version'] === null || version_compare($result['version'], self::REQUIRED_VERSION, '<') || $result['php_outdated']) {
             $result['state'] = self::STATE_OUTDATED;
         }
 

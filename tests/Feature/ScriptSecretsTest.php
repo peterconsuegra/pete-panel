@@ -174,7 +174,6 @@ class ScriptSecretsTest extends PanelTestCase
         $run = $this->runner->only('toggle_security.sh');
         $this->assertSame(['-s' => 'off'], $run['options']);
         $this->assertSame(['APACHE_RELOAD_SECRET' => 'reload-secret-1'], $run['secrets']);
-        $this->assertFalse($run['sudo']);
         $this->assertSame('off', \App\Models\Option::get_meta_value('security_status'));
     }
 
