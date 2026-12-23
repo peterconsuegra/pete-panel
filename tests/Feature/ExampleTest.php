@@ -2,20 +2,14 @@
 
 namespace Tests\Feature;
 
-use Tests\TestCase;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PanelTestCase;
 
-class ExampleTest extends TestCase
+class ExampleTest extends PanelTestCase
 {
-    /**
-     * A basic test example.
-     *
-     * @return void
-     */
-    public function testBasicTest()
+    public function test_the_panel_asks_visitors_to_sign_in(): void
     {
-        $response = $this->get('/');
+        $this->user(true);
 
-        $response->assertStatus(200);
+        $this->followingRedirects()->get('/')->assertOk()->assertSee('name="password"', false);
     }
 }

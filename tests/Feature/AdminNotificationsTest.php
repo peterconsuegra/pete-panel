@@ -209,7 +209,7 @@ class AdminNotificationsTest extends TestCase
                 'email'         => 'victim@example.com',
                 'password'      => 'wrong-' . $i,
                 'form_start_ts' => time() - 10,
-            ]);
+            ])->assertRedirect();
         }
 
         $alert = SystemAlert::query()->where('type', SystemAlert::TYPE_LOGIN_LOCKOUT)->sole();

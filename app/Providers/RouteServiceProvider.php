@@ -5,7 +5,9 @@ namespace App\Providers;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 
+use Illuminate\Auth\Events\Lockout;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -33,7 +35,13 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('login', function (Request $request) {
             $key = sprintf('login:%s|%s', $request->ip(), mb_strtolower($request->input('email', '')));
             return [
-                Limit::perMinute(5)->by($key),
+                // This limit stops the 6th try before LoginController can count it as a lockout, so it
+                // raises the administrators' alert itself.
+                Limit::perMinute(5)->by($key)->response(function (Request $request, array $headers) {
+                    event(new Lockout($request));
+
+                    throw new ThrottleRequestsException('Too Many Attempts.', null, $headers);
+                }),
                 // Many emails from one IP (password spraying)
                 Limit::perHour(60)->by('login-ip:' . $request->ip()),
             ];
