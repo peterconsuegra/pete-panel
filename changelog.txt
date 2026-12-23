@@ -4,6 +4,24 @@ All rights reserved © WordPress Pete.
 This software is proprietary. Commercial licenses available at https://wordpresspete.com  
 
 ==================================================================
+Version 15.13 – 2026-12
+------------------------------------------------------------------
+- 🔐 Security release: please update. It works on every Docker stack in use; nothing to rebuild.
+- Laravel Manager (create, import and delete Laravel sites) is for administrators only.
+- Stricter checks of URLs, Git repositories, branches and switches everywhere a site is created,
+  imported, cloned or restored. A URL whose folder name belongs to another site is refused.
+- Passwords, tokens and Pete's own secrets no longer appear in logs, in the process list or in a
+  site's saved output.
+- The server path field of the WordPress importer: customers can use the files they uploaded;
+  administrators, any file, as before.
+- Security report: opens in a sandbox, and every value in it is shown as text.
+- Login limits count by the visitor's real address, and administrators always get the lockout
+  alert. If your panel is behind a proxy or Cloudflare, add its addresses to `.env`:
+  PETE_TRUSTED_PROXIES=203.0.113.10,198.51.100.0/24
+- A backup, import or delete whose script fails now says so, and keeps the site in the list.
+- Deleting a site whose import failed works (it answered "Delete failed").
+
+==================================================================
 Version 15.12 – 2026-12
 ------------------------------------------------------------------
 - 🔐 Two-factor login by email: in "Two-factor login" each user now picks "Code by email" or
