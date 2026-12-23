@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Log;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\File;
 use App\Models\Site;
 use App\Services\PeteOption;
 
@@ -13,17 +13,10 @@ class Backup extends Model
 	
 	public function delete_backup(){	
 	  $backup_file = $this->get_backup_file();
-	  $command = "rm $backup_file";
-	  $ouput = shell_exec($command);
-	  $this->delete();	 
-	  
-		if(env('PETE_DEBUG') == "active"){
-			Log::info("######DELETE BACKUP DEBUG########");
-			Log::info("COMMAND:"); 
-			Log::info($command); 
-			Log::info("OUTPUT:"); 
-			Log::info($ouput); 
-		}
+	  if (is_file($backup_file) && ! File::delete($backup_file)) {
+		  throw new \RuntimeException("The backup file could not be deleted: {$backup_file}");
+	  }
+	  $this->delete();
 	}
 
 	public function file_path(){

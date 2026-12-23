@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Routing\Controller;
 use App\Services\PeteService;
+use App\Services\ScriptRunner;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Response;    
 use Illuminate\Contracts\View\View; 
@@ -121,24 +122,12 @@ class BackupsController extends Controller
 			'created_at' => now()->toISOString(),
 		], JSON_PRETTY_PRINT));
 
-		// detached PHP command
-		$php = trim((string) @shell_exec('command -v php 2>/dev/null')) ?: '/usr/bin/php';
-		if (!is_executable($php)) { $php = 'php'; }
-
-		$runner = base_path('bootstrap/run_backup.php');
-		$userId = (int) $request->user()->id;
-
-		$cmd = sprintf(
-			'cd %s && nohup %s %s --site=%d --label=%s --user=%d --job=%s > /dev/null 2>&1 &',
-			escapeshellarg(base_path()),
-			escapeshellcmd($php),
-			escapeshellarg($runner),
-			$siteId,
-			escapeshellarg($label),
-			$userId,
-			escapeshellarg($jobId)
-		);
-		shell_exec($cmd);
+		app(ScriptRunner::class)->runPhpInBackground('bootstrap/run_backup.php', [
+			'site'  => $siteId,
+			'label' => $label,
+			'user'  => (int) $request->user()->id,
+			'job'   => $jobId,
+		]);
 
 		// 202 Accepted with polling URL (same shape as clone)
 		return response()->json([
@@ -216,24 +205,13 @@ class BackupsController extends Controller
 			'created_at' => now()->toISOString(),
 		], JSON_PRETTY_PRINT));
 
-		// Build detached command that reuses the existing runner
-		$php = trim((string) @shell_exec('command -v php 2>/dev/null')) ?: '/usr/bin/php';
-		if (!is_executable($php)) { $php = 'php'; }
-
-		$runner   = base_path('bootstrap/run_import.php');
-		$template = $backup->get_backup_file();  // <- This is what run_import.php expects as --template
-
-		$cmd = sprintf(
-			'cd %s && nohup %s %s --job=%s --dest=%s --user=%d --template=%s > /dev/null 2>&1 &',
-			escapeshellarg(base_path()),
-			escapeshellcmd($php),
-			escapeshellarg($runner),
-			escapeshellarg($jobId),
-			escapeshellarg($fullDomain),
-			(int) $user->id,
-			escapeshellarg($template)
-		);
-		shell_exec($cmd);
+		// Reuses the import job: --template is the archive to import
+		app(ScriptRunner::class)->runPhpInBackground('bootstrap/run_import.php', [
+			'job'      => $jobId,
+			'dest'     => $fullDomain,
+			'user'     => (int) $user->id,
+			'template' => $backup->get_backup_file(),
+		]);
 
 		// Return 202 + a polling URL (see status() change below)
 		$payload = [

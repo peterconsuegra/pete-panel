@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use App\Models\Site;
 use App\Models\Backup;
+use App\Services\ScriptRunner;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 
@@ -50,10 +51,6 @@ class CreateBackup extends Command
             return self::SUCCESS;
         }
 
-        $php = trim((string) @shell_exec('command -v php 2>/dev/null')) ?: '/usr/bin/php';
-        if (!is_executable($php)) { $php = 'php'; }
-
-        $runner    = base_path('bootstrap/run_backup.php');
         $statusDir = storage_path('app/backup-jobs');
         @mkdir($statusDir, 0775, true);
 
@@ -140,18 +137,12 @@ class CreateBackup extends Command
 
             @file_put_contents("$statusDir/{$jobId}.json", json_encode($seed, JSON_PRETTY_PRINT));
 
-            $cmd = sprintf(
-                'cd %s && nohup %s %s --site=%d --label=%s --user=%d --job=%s > /dev/null 2>&1 &',
-                escapeshellarg(base_path()),
-                escapeshellcmd($php),
-                escapeshellarg($runner),
-                (int) $site->id,
-                escapeshellarg($label),
-                (int) ($site->user_id ?? 1),
-                escapeshellarg($jobId)
-            );
-
-            @shell_exec($cmd);
+            app(ScriptRunner::class)->runPhpInBackground('bootstrap/run_backup.php', [
+                'site'  => (int) $site->id,
+                'label' => $label,
+                'user'  => (int) ($site->user_id ?? 1),
+                'job'   => $jobId,
+            ]);
             $totalJobs++;
 
             $this->info(sprintf(

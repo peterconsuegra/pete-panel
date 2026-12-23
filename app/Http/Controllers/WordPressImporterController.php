@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Services\OServer;
 use App\Services\PeteOption;
 use App\Services\PeteService;
+use App\Services\ScriptRunner;
 use Illuminate\Contracts\View\View as View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -241,25 +242,12 @@ final class WordPressImporterController extends Controller
             'created_at' => now()->toISOString(),
         ], JSON_PRETTY_PRINT));
 
-        // Build detached command
-        $php = trim((string) @shell_exec('command -v php 2>/dev/null')) ?: '/usr/bin/php';
-        if (!is_executable($php)) $php = 'php';
-
-        $runner = base_path('bootstrap/run_import.php');
-        $dest   = $fullUrl;
-        $userId = (int) \Auth::id();
-
-        $cmd = sprintf(
-            'cd %s && nohup %s %s --dest=%s --user=%d --template=%s --job=%s > /dev/null 2>&1 &',
-            escapeshellarg(base_path()),
-            escapeshellcmd($php),
-            escapeshellarg($runner),
-            escapeshellarg($dest),
-            $userId,
-            escapeshellarg($templateFile),
-            escapeshellarg($jobId)
-        );
-        @shell_exec($cmd);
+        app(ScriptRunner::class)->runPhpInBackground('bootstrap/run_import.php', [
+            'dest'     => $fullUrl,
+            'user'     => (int) \Auth::id(),
+            'template' => $templateFile,
+            'job'      => $jobId,
+        ]);
 
         $payload = [
             'error'      => false,

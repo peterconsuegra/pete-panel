@@ -1,4 +1,9 @@
 #!/bin/bash
+# Create a WordPress site in WEB_ROOT/PROJECT_NAME from Pete's template.
+#
+# The database password comes in the environment (PETE_SITE_DB_PASSWORD), never as an
+# argument: the process list shows those. -z is only read for jobs started before an update.
+# Exits 1 when the site's files are not complete.
 
 while getopts v:n:u:p:r:q:m:s:a:x:y:z:j:t:w:h:k: option
 do
@@ -13,13 +18,24 @@ case "${option}"
 	a) apache_conf=${OPTARG};;
 	x) database_name=${OPTARG};;
 	y) database_user=${OPTARG};;
-	z) password_user=${OPTARG};;
+	z) password_user=${OPTARG};; # legacy
 	t) server=${OPTARG};;
 	h) host=${OPTARG};;
 	v) cookie_domain=${OPTARG};;
 	k) debug=${OPTARG};;
 esac
 done
+
+password_user="${PETE_SITE_DB_PASSWORD:-$password_user}"
+unset PETE_SITE_DB_PASSWORD
+
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+pete_require_site "$route" "$project_name"
+
+if [ -z "$password_user" ] || [ -z "$database_name" ] || [ -z "$database_user" ]; then
+	echo "Missing database name, user or password." >&2
+	exit 64
+fi
 
 wpkey1=`tr -dc A-Za-z0-9 </dev/urandom | head -c 62 ; echo ''`
 wpkey2=`tr -dc A-Za-z0-9 </dev/urandom | head -c 62 ; echo ''`
@@ -38,15 +54,6 @@ if test "$debug" = 'active'; then
 	echo "apache_conf: $apache_conf"
 	echo "database: $database_name"
 	echo "user: $database_user"
-	echo "password: $password_user"
-	echo "wpkey1: $wpkey1"
-	echo "wpkey2: $wpkey2"
-	echo "wpkey3: $wpkey3"
-	echo "wpkey4: $wpkey4"
-	echo "wpkey5: $wpkey5"
-	echo "wpkey6: $wpkey6"
-	echo "wpkey7: $wpkey7"
-	echo "wpkey8: $wpkey8"
 	echo "server: $server"
 	echo "base_path: $base_path"
 	echo "logs_route: $logs_route"
@@ -56,7 +63,7 @@ fi
 crud_route="$base_path/operations/crud/$project_name"
 
 rm -rf "$crud_route"
-rm -rf "$route/wordpress_template.tar.gz"
+rm -f "$route/wordpress_template.tar.gz"
 
 mkdir -p "$crud_route"
 cp "$base_path/templates/wordpress_template.tar.gz" "$crud_route/wordpress_template.tar.gz"
@@ -121,4 +128,9 @@ find "$route/$project_name" -type f -exec chmod 644 {} +
 
 rm -rf "$crud_route"
 
-cd /var/www/html/Pete && php artisan opcache:refresh
+if [ ! -f "$route/$project_name/wp-load.php" ] || ! grep -qF "$database_name" "$route/$project_name/wp-config.php"; then
+	echo "The WordPress files are not complete in $route/$project_name (is the disk full?)." >&2
+	exit 1
+fi
+
+(cd /var/www/html/Pete && php artisan opcache:refresh) || true

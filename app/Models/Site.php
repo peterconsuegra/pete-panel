@@ -14,8 +14,10 @@ use Carbon\Carbon;
 use App\Services\ApacheReloader;
 use App\Services\CertbotIssuer;
 use App\Services\OServer;
+use App\Services\ScriptRunner;
 use App\Services\SslCertificate;
 use App\Services\SiteHardening;
+use Illuminate\Support\Facades\File;
 
 class Site extends Model {
 
@@ -63,61 +65,23 @@ class Site extends Model {
 	}
 
 	
-	public static function print_mod_sec_report_html(){
-		
-		$base_path = base_path();
-		$log_path_origin = "/var/log/apache2/modsec_audit.log";
-		$log_path_dest = "$base_path/storage/logs/modsec_audit.log";
-		
-		if(file_exists($log_path_dest))
-		    unlink($log_path_dest);
-	
-		chdir("$base_path/scripts/");
-		$output = "";
-		$command = "sudo ./get_mod_sec_report.sh -l {$log_path_dest} -o {$log_path_origin} -b {$base_path}";
-		$output .= shell_exec($command);
-	
-	  	if(env('PETE_DEBUG') == "active"){
-			Log::info('get_mod_security_log debug');
-			Log::info($command);
-			Log::info('output:');
-			Log::info($output);
-	  	}
-		
-	}
-	
-	
-
 	public function generate_ssl($user_email){
 
-		$base_path = base_path();
-		$peteOptions = new PeteOption();
-		$os = $peteOptions->get_meta_value('os');
+		$app_root = (new PeteOption())->get_meta_value('app_root');
 
-		$apache_reload_secret = env('APACHE_RELOAD_SECRET');
-		$base_path = base_path();
-		
-		$app_root = $peteOptions->get_meta_value('app_root');
-		$project_path = $app_root . '/' . $this->name;
+		// certbot waits for Let's Encrypt, then WP-CLI rewrites the site's URLs.
+		$result = app(ScriptRunner::class)->run('create_ssl.sh', [
+			'-e' => $user_email,
+			'-d' => $this->url,
+			'-p' => $app_root . '/' . $this->name,
+		], ['APACHE_RELOAD_SECRET' => (string) env('APACHE_RELOAD_SECRET')], timeout: 1800);
 
-		chdir("$base_path/scripts/");
-		$output = "";
-		$email   = escapeshellarg((string) $user_email);
-		$domain  = escapeshellarg((string) $this->url);
-		$path    = escapeshellarg((string) $project_path);
-		$command = "./create_ssl.sh -e {$email} -d {$domain} -s " . escapeshellarg((string) $apache_reload_secret) . " -p {$path}";
-		$output .= shell_exec($command);
-
-		// The secret stays out of the log.
-		Log::info('generating SSL');
-		Log::info("./create_ssl.sh -e {$email} -d {$domain} -s <secret> -p {$path}");
-		Log::info('output:');
-		Log::info($output);
+		Log::info('generating SSL', ['site_id' => $this->id, 'domain' => $this->url, 'output' => $result->output]);
 
 		// When the new certificate expires: sites:renew-ssl (daily) renews it 30 days before.
 		$this->recordSslExpiry();
 
-		return $output;
+		return $result->output;
 	}
 
 	/**
@@ -314,65 +278,26 @@ class Site extends Model {
 		return true;
 	}
 
-	public static function restart_server() {
-		
-		$output = "";
-		$pete_options = new PeteOption();	
-		$os_distribution = $pete_options->get_meta_value('os_distribution');
-		$base_path = base_path();
-		$debug = env('PETE_DEBUG');
-		
-  	  	$base_path = base_path();
-    	chdir("$base_path/scripts/");
-		
-		$output = shell_exec("./restart_server.sh");
-	  
-		if($debug == "active")
-			Log::info("Reload server: $output");
-		
-		return $output;
-	}
-	
 	public function create_config_file(){
-		
+
 		$pete_options = new PeteOption();
-    	$server_conf = $pete_options->get_meta_value('server_conf');
-		$os_distribution = $pete_options->get_meta_value('os_distribution');
-		$server = $pete_options->get_meta_value('server');
-		$logs_route = $pete_options->get_meta_value('logs_route');
-		$app_root = $pete_options->get_meta_value('app_root');
-		$system_ssl = $pete_options->get_meta_value('system_ssl');
-		$os = $pete_options->get_meta_value('os');
-		
-		if($pete_options->get_meta_value('system_ssl') != ""){
-			$system_ssl = $pete_options->get_meta_value('system_ssl');
-		}else{
-			$system_ssl = "false";
+
+		$result = app(ScriptRunner::class)->run('create_config_file.sh', [
+			'-l' => $pete_options->get_meta_value('logs_route'),
+			'-n' => $this->name,
+			'-u' => $this->url,
+			'-a' => $pete_options->get_meta_value('server_conf'),
+			'-o' => $this->app_name,
+			'-d' => $pete_options->get_meta_value('os_distribution'),
+			'-e' => $pete_options->get_meta_value('server'),
+			'-r' => $pete_options->get_meta_value('app_root'),
+			'-p' => base_path(),
+			'-c' => $pete_options->get_meta_value('os'),
+		]);
+
+		if (! $result->successful()) {
+			throw new \RuntimeException('The Apache configuration could not be written: ' . $result->tail());
 		}
-		
-		if(!isset($this->ssl) || $this->ssl == false)
-			$ssl = "false";
-		else
-			$ssl = "true";
-		
-		if(!isset($this->published) || $this->published == false)
-			$published = "false";
-		else
-			$published = "true";
-		
-  	 	$base_path = base_path();
-    	chdir("$base_path/scripts/");
-		
-		$command="./create_config_file.sh -l {$logs_route} -n {$this->name} -u {$this->url} -a {$server_conf} -o {$this->app_name} -d {$os_distribution} -e {$server} -r {$app_root} -p {$base_path} -c {$os}";	
-		$output = shell_exec($command);
-		
-  	  	if(env('PETE_DEBUG') == "active"){
-  			Log::info('enter in create_config_file.sh refined4');
-			Log::info($command);
-			Log::info('output:');
-			Log::info($output);
-  	  	}
-	
 	}
 	
 	public function normalize_name(){
@@ -415,7 +340,7 @@ class Site extends Model {
 
 			// ⚠️ legacy path is shared — keep it but don’t collide on filenames
 			$backup_route = "$base_path/operations/backups/{$this->name}";
-			shell_exec("mkdir -p $backup_route/massive_file");
+			File::ensureDirectoryExists("$backup_route/massive_file");
 
 			// dump goes to a shared dir, but each job writes a different archive name
 			$dump = new \Ifsnop\Mysqldump\Mysqldump(
@@ -423,29 +348,21 @@ class Site extends Model {
 			);
 			$dump->start("$backup_route/massive_file/query.sql");
 
-			chdir("$base_path/scripts/");
-			#$command = "./backup.sh -n {$this->name} -r {$app_root} -q {$base_path} -u {$this->url} -d {$this->id} -f {$backup->file_name} -k {$debug}";
-			#$output  = shell_exec($command);
+			// Background job: a large site may take hours, so there is no time limit.
+			$result = app(ScriptRunner::class)->run('backup.sh', [
+				'-n' => $this->name,
+				'-r' => $app_root,
+				'-q' => $base_path,
+				'-u' => $this->url,
+				'-d' => $this->id,
+				'-f' => $backup->file_name,
+				'-k' => $debug,
+			], timeout: null);
 
-			$command = sprintf(
-			"./backup.sh -n %s -r %s -q %s -u %s -d %s -f %s -k %s",
-			escapeshellarg($this->name),
-			escapeshellarg($app_root),
-			escapeshellarg($base_path),
-			escapeshellarg($this->url),
-			escapeshellarg((string)$this->id),
-			escapeshellarg($backup->file_name),
-			escapeshellarg((string)$debug)
-			);
-			$output = shell_exec($command);
-			$backup->output = $output;
-			
-			if($debug == "active"){
-				\Log::info("#######BACKUP WORDPRESS#######");
-				\Log::info("query.sql route: $backup_route/massive_file/query.sql");
-				\Log::info($command);
-				\Log::info($output);
+			if (! $result->successful()) {
+				throw new \RuntimeException('The backup could not be created: ' . $result->tail());
 			}
+			$backup->output = $result->output;
 
 			$this->save();
 			$backup->save();
@@ -457,32 +374,24 @@ class Site extends Model {
 		}
 	}
 	
+	/** Delete the site's folder, Apache files, database and row. Nothing else goes if the folder cannot. */
 	public function delete_wordpress() {
-			
-		$pete_options = new PeteOption();
-	    $app_root = $pete_options->get_meta_value('app_root');
-	    $server_conf = $pete_options->get_meta_value('server_conf');
-		$os_distribution = $pete_options->get_meta_value('os_distribution');
-		$base_path = base_path();
-		
-		chdir("$base_path/scripts/");	
-		$command = "./delete.sh -n {$this->name} -r {$app_root} -q {$base_path} -a {$server_conf} -s {$this->id} -p {$os_distribution}";
-		$output = shell_exec($command);
-  	  	
-		$host = env('DB_HOST') ?? 'localhost';
-		if($host != "localhost")
-			$host=$host.":3306";
-		$db_user_pass = env('PETE_ROOT_PASS');
 
-		OMysql::delete_database($host,$this->db_name,$db_user_pass);
-		
-	  	if(env('PETE_DEBUG') == "active"){
-			Log::info("######DELETE LOGIC DEBUG########");
-			Log::info("COMMAND:");
-  			Log::info($command);
-	  		Log::info("OUTPUT:");
-			Log::info($output);
-  	  	}
+		$pete_options = new PeteOption();
+
+		$result = app(ScriptRunner::class)->run('delete.sh', [
+			'-n' => $this->name,
+			'-r' => $pete_options->get_meta_value('app_root'),
+		]);
+
+		if (! $result->successful()) {
+			throw new \RuntimeException('The site files could not be deleted: ' . $result->tail());
+		}
+
+		// A site whose import failed early has no database yet.
+		if (! empty($this->db_name)) {
+			OMysql::delete_database(env('DB_HOST'), $this->db_name);
+		}
 
 		$this->delete();
 	}
@@ -567,16 +476,30 @@ class Site extends Model {
 
 		$cookie_domain = $domain_template !== "" ? $domain_template : "none";
 
-		chdir("$base_path/scripts/");
-		$command = "./create.sh -n {$this->name} -u {$this->url} -r {$app_root} -q {$base_path} -m {$logs_route} -s {$os_distribution} -a {$server_conf} -x {$db_name} -y {$db_user} -z {$db_user_pass} -t {$server} -h {$host} -v {$cookie_domain} -k {$debug} ";
-		$output  = shell_exec($command);
+		$result = app(ScriptRunner::class)->run('create.sh', [
+			'-n' => $this->name,
+			'-u' => $this->url,
+			'-r' => $app_root,
+			'-q' => $base_path,
+			'-m' => $logs_route,
+			'-s' => $os_distribution,
+			'-a' => $server_conf,
+			'-x' => $db_name,
+			'-y' => $db_user,
+			'-t' => $server,
+			'-h' => $host,
+			'-v' => $cookie_domain,
+			'-k' => $debug,
+		], ['PETE_SITE_DB_PASSWORD' => $db_user_pass]);
+
+		if (! $result->successful()) {
+			OMysql::delete_database($host, $db_name);
+			OMysql::drop_user($db_user);
+			throw new \RuntimeException('The WordPress files could not be created: ' . $result->tail());
+		}
 
 		if ($debug == "active") {
-			Log::info("#######NEW WORDPRESS#######");
-			Log::info($command);
-			Log::info("#######OUTPUT#######");
-			Log::info($output);
-			$this->output = "#######NEW WORDPRESS#######\n" . (string) $this->output . $output;
+			$this->output = "#######NEW WORDPRESS#######\n" . (string) $this->output . $result->output;
 		}
 
 		$this->db_name     = $db_name;
@@ -747,28 +670,24 @@ class Site extends Model {
 		$folder = "$base_path/operations/crud/$this->name";
 		if (!file_exists($folder)) mkdir($folder, 0775, true);
 
-		chdir("$base_path/scripts/");
+		// Background job: no time limit, archives can be many GB.
+		$scripts     = app(ScriptRunner::class);
+		$environment = ['PETE_DEBUG' => (string) $debugEnv];
 
-		// ✅ NEW: pass PETE_DEBUG via environment (scripts read PETE_DEBUG=active)
-		$command_untar = sprintf(
-			"PETE_DEBUG=%s ./untar_file.sh -n %s -r %s -q %s -o %s -s %s 2>&1",
-			escapeshellarg($debugEnv),
-			escapeshellarg($this->name),
-			escapeshellarg($app_root),
-			escapeshellarg($base_path),
-			escapeshellarg($file_route),
-			escapeshellarg($type)
-		);
-
-		$jobLog("UNTAR cmd={$command_untar}");
-		$output_command_untar = shell_exec($command_untar) ?? '';
-		$jobLog("UNTAR output=" . trim($output_command_untar));
+		$untar = $scripts->run('untar_file.sh', [
+			'-n' => $this->name,
+			'-r' => $app_root,
+			'-q' => $base_path,
+			'-o' => $file_route,
+			'-s' => $type,
+		], environment: $environment, timeout: null);
+		$jobLog("UNTAR exit={$untar->exitCode} output=" . trim($untar->combined));
 
 		// Validate untar created massive_file/query.sql
 		$query_file = "$base_path/operations/crud/$this->name/massive_file/query.sql";
 
 		if (!is_file($query_file)) {
-			throw new \RuntimeException("Untar succeeded but SQL dump not found: {$query_file}");
+			throw new \RuntimeException("The archive has no SQL dump (massive_file/query.sql) or could not be extracted. " . $untar->tail());
 		}
 		if (filesize($query_file) < 50) {
 			throw new \RuntimeException("SQL dump looks empty or too small: {$query_file}");
@@ -788,43 +707,32 @@ class Site extends Model {
 		/* ────────────────────────────────────────────────
 		* Run import script (wp-config rewrites, perms, vhost, etc.)
 		* ──────────────────────────────────────────────── */
-		// ✅ NEW: pass PETE_DEBUG via environment (no -k)
-		$command_import = sprintf(
-			"PETE_DEBUG=%s ./import.sh -n %s -u %s -r %s -q %s -m %s -x %s -y %s -l %s -t %s -z %s -h %s -v %s 2>&1",
-			escapeshellarg($debugEnv),
-			escapeshellarg($this->name),
-			escapeshellarg($this->url),
-			escapeshellarg($app_root),
-			escapeshellarg($base_path),
-			escapeshellarg($logs_route),
-			escapeshellarg($db_name),
-			escapeshellarg($db_user),
-			escapeshellarg($db_user_pass),
-			escapeshellarg($server),
-			escapeshellarg($os_distribution),
-			escapeshellarg($host),
-			escapeshellarg($cookie_domain)
-		);
-
-		$jobLog("IMPORT_SH cmd={$command_import}");
-		$command_import_output = shell_exec($command_import) ?? '';
-		$jobLog("IMPORT_SH output=" . trim($command_import_output));
+		$import = $scripts->run('import.sh', [
+			'-n' => $this->name,
+			'-u' => $this->url,
+			'-r' => $app_root,
+			'-q' => $base_path,
+			'-m' => $logs_route,
+			'-x' => $db_name,
+			'-y' => $db_user,
+			'-t' => $server,
+			'-z' => $os_distribution,
+			'-h' => $host,
+			'-v' => $cookie_domain,
+		], ['PETE_SITE_DB_PASSWORD' => $db_user_pass], $environment, timeout: null);
+		$jobLog("IMPORT_SH exit={$import->exitCode} output=" . trim($import->combined));
 
 		// Persist output for UI logs (you already use this)
-		$this->output = $command_import_output;
+		$this->output = $import->combined;
 
-		if ($debugEnv === "active") {
-			\Log::info("######UNTAR########");
-			\Log::info("COMMAND:");
-			\Log::info($command_untar);
-			\Log::info("OUTPUT:");
-			\Log::info($output_command_untar);
-
-			\Log::info("######IMPORT########");
-			\Log::info("COMMAND:");
-			\Log::info($command_import);
-			\Log::info("OUTPUT:");
-			\Log::info($command_import_output);
+		if (! $import->successful()) {
+			// Listed in WP Sites, so the user can read the log and delete it (with its database).
+			$this->db_name     = $db_name;
+			$this->db_user     = $db_user;
+			$this->action_name = "Import";
+			$this->app_name    = "WordPress";
+			$this->save();
+			throw new \RuntimeException('The site files could not be imported: ' . $import->tail());
 		}
 
 		/* ────────────────────────────────────────────────

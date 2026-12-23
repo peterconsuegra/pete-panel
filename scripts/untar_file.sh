@@ -21,6 +21,9 @@ done
 : "${file_route:?Missing -o file_route}"
 : "${type:?Missing -s type}"
 
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+pete_require_site "${base_path}" "${project_name}"
+
 crud_route="${base_path}/operations/crud/${project_name}"
 mkdir -p "${crud_route}"
 
@@ -67,7 +70,7 @@ case "${type}" in
     ;;
   url)
     log "Downloading url -> template.tar.gz"
-    (cd "${crud_route}" && curl -fL --retry 3 --retry-delay 1 -o template.tar.gz "${file_route}")
+    (cd "${crud_route}" && curl -fL --proto '=http,https' --retry 3 --retry-delay 1 -o template.tar.gz --url "${file_route}")
     (cd "${crud_route}" && gunzip -c template.tar.gz | tar xopf -)
     ;;
   *)

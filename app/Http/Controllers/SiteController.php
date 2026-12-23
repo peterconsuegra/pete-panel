@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use App\Services\PeteService;
+use App\Services\ScriptRunner;
 use Illuminate\Routing\Controller;
 use Illuminate\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -312,26 +313,12 @@ class SiteController extends Controller {
 			'created_at' => now()->toISOString(),
 		], JSON_PRETTY_PRINT));
 
-		// Build detached command (no PID/log file)
-		$php = trim((string) @shell_exec('command -v php 2>/dev/null')) ?: '/usr/bin/php';
-		if (!is_executable($php)) { $php = 'php'; } 
-		                                  // e.g. /usr/local/bin/php
-		$runner  = base_path('bootstrap/run_clone.php');
-		$srcId   = (int) $siteToClone->id;
-		$destUrl = $fullDest;
-		$userId  = (int) $user->id;
-
-		$cmd = sprintf(
-			'cd %s && nohup %s %s --src=%d --dest=%s --user=%d --job=%s > /dev/null 2>&1 &',
-			escapeshellarg(base_path()),
-			escapeshellcmd($php),
-			escapeshellarg($runner),
-			$srcId,
-			escapeshellarg($destUrl),
-			$userId,
-			escapeshellarg($jobId)
-		);
-		shell_exec($cmd);
+		app(ScriptRunner::class)->runPhpInBackground('bootstrap/run_clone.php', [
+			'src'  => (int) $siteToClone->id,
+			'dest' => $fullDest,
+			'user' => (int) $user->id,
+			'job'  => $jobId,
+		]);
 
 		$payload = [
 			'error'      => false,

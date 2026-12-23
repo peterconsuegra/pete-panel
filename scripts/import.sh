@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Put an extracted archive (untar_file.sh) in WEB_ROOT/PROJECT_NAME and adapt it to its new URL.
+#
+# The database password comes in the environment (PETE_SITE_DB_PASSWORD), never as an
+# argument: the process list shows those. -l is only read for jobs started before an update.
 set -Eeuo pipefail
 
 trap 'echo "[import.sh] ERROR at line $LINENO (exit=$?)" >&2' ERR
@@ -6,6 +10,9 @@ trap 'echo "[import.sh] ERROR at line $LINENO (exit=$?)" >&2' ERR
 # ---- debug gate (ONLY active when PETE_DEBUG=active) --------------------
 DEBUG="${PETE_DEBUG:-}"
 log() { [[ "${DEBUG}" == "active" ]] && echo "[import.sh] $*" >&2 || true; }
+
+password_user="${PETE_SITE_DB_PASSWORD:-}"
+unset PETE_SITE_DB_PASSWORD
 
 # ---- parse args ---------------------------------------------------------
 # keep -k for backwards compatibility, but env wins
@@ -19,7 +26,7 @@ while getopts "n:p:r:q:m:u:x:y:l:t:z:h:v:k:" option; do
     u) project_url=${OPTARG} ;;
     x) database_name=${OPTARG} ;;
     y) database_user=${OPTARG} ;;
-    l) password_user=${OPTARG} ;;
+    l) password_user="${password_user:-$OPTARG}" ;; # legacy
     t) server=${OPTARG} ;;
     z) os_distribution=${OPTARG} ;; # legacy / not used here
     h) host=${OPTARG} ;;
@@ -36,24 +43,12 @@ done
 : "${project_url:?Missing -u project_url}"
 : "${database_name:?Missing -x database_name}"
 : "${database_user:?Missing -y database_user}"
-: "${password_user:?Missing -l password_user}"
+: "${password_user:?Missing PETE_SITE_DB_PASSWORD}"
 : "${server:?Missing -t server}"
 : "${host:?Missing -h host}"
 
-# ---- assume docker (no interactive sudo) --------------------------------
-# If you are running inside docker containers (apache/php as root), sudo will fail
-# with: "a terminal is required ...". We treat sudo as optional.
-SUDO=""
-if command -v sudo >/dev/null 2>&1; then
-  SUDO="sudo"
-fi
-# But if sudo requires a TTY or password, it will fail. Detect and disable.
-if [[ -n "${SUDO}" ]]; then
-  if ! sudo -n true >/dev/null 2>&1; then
-    SUDO=""
-  fi
-fi
-log "SUDO=${SUDO:-<none>} (docker-first)"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+pete_require_site "${route}" "${project_name}"
 
 crud_route="${base_path}/operations/crud/${project_name}"
 massive="${crud_route}/massive_file"
@@ -102,7 +97,8 @@ log "config: old_url=${old_url}"
 log "config: prefix=${prefix}"
 log "config: platform=${platform}"
 
-if [[ -z "${prefix}" ]]; then
+# It goes inside quotes in wp-config.php, so it cannot have a backslash.
+if [[ -z "${prefix}" || "${prefix}" == *\\* ]]; then
   echo "[import.sh] Could not read 'prefix' from ${config_file}" >&2
   exit 4
 fi
@@ -215,14 +211,7 @@ fi
 
 # ---- apache options -----------------------------------------------------
 if [[ "${server}" == "apache" ]]; then
-  log "Apache mode: permissive dirs + logs + root htaccess"
-
-  # docker-first: avoid sudo if it isn't non-interactive
-  if [[ -n "${SUDO}" ]]; then
-    ${SUDO} find "${dst_dir}" -type d -exec chmod 777 {} + || true
-  else
-    find "${dst_dir}" -type d -exec chmod 777 {} + || true
-  fi
+  log "Apache mode: logs + root htaccess"
 
   mkdir -p "${logs_route}/${project_name}"
   : > "${logs_route}/${project_name}/error.log"
@@ -255,15 +244,9 @@ fi
 # ---- final perms (lock down wp-config) ----------------------------------
 log "Final perms 755/644 + wp-config 600"
 
-if [[ -n "${SUDO}" ]]; then
-  ${SUDO} find "${dst_dir}" -type d -exec chmod 755 {} + || true
-  ${SUDO} find "${dst_dir}" -type f -exec chmod 644 {} + || true
-  ${SUDO} chmod 600 "${wp_config}" || true
-else
-  find "${dst_dir}" -type d -exec chmod 755 {} + || true
-  find "${dst_dir}" -type f -exec chmod 644 {} + || true
-  chmod 600 "${wp_config}" || true
-fi
+find "${dst_dir}" -type d -exec chmod 755 {} + || true
+find "${dst_dir}" -type f -exec chmod 644 {} + || true
+chmod 600 "${wp_config}" || true
 
 # ---- cleanup ------------------------------------------------------------
 rm -f "${dst_dir}/.maintenance" || true

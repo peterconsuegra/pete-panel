@@ -43,21 +43,6 @@ $stFile  = "{$statusDir}/{$job}.json";
 $logFile = "{$statusDir}/{$job}.log";
 
 // ---------- helpers ----------
-function strip_ansi($s)
-{
-    return preg_replace('/\x1B\[[0-9;]*[A-Za-z]/', '', (string) $s);
-}
-
-function to_utf8($s)
-{
-    $s   = (string) $s;
-    $out = @iconv('UTF-8', 'UTF-8//IGNORE', $s);
-    if ($out === false) {
-        $out = mb_convert_encoding($s, 'UTF-8', 'UTF-8,ISO-8859-1,Windows-1252');
-    }
-    return $out ?? '';
-}
-
 $appendLog = function (string $line) use ($logFile) {
     $ts = now()->format('Y-m-d H:i:s');
     @file_put_contents($logFile, "[{$ts}] {$line}\n", FILE_APPEND);
@@ -70,83 +55,6 @@ $write = function (array $data) use ($stFile) {
         $data + ['updated_at' => now()->toISOString()],
         JSON_PRETTY_PRINT | JSON_PARTIAL_OUTPUT_ON_ERROR
     ));
-};
-
-/**
- * Run a command with stderr, capture exit code, and stream output into the job log.
- * Returns: ['code'=>int, 'out'=>string]
- */
-$runCmd = function (string $cmd, ?string $cwd = null) use ($appendLog): array {
-    $appendLog("CMD: {$cmd}");
-
-    $descriptorspec = [
-        0 => ['pipe', 'r'],
-        1 => ['pipe', 'w'],
-        2 => ['pipe', 'w'],
-    ];
-
-    $process = proc_open($cmd, $descriptorspec, $pipes, $cwd ?: null);
-    if (! is_resource($process)) {
-        $appendLog('ERROR: proc_open failed');
-        return ['code' => 127, 'out' => 'proc_open failed'];
-    }
-
-    fclose($pipes[0]);
-    stream_set_blocking($pipes[1], false);
-    stream_set_blocking($pipes[2], false);
-
-    $out = '';
-    $err = '';
-
-    while (true) {
-        $status = proc_get_status($process);
-
-        $chunk1 = stream_get_contents($pipes[1]);
-        if ($chunk1 !== false && $chunk1 !== '') {
-            $out .= $chunk1;
-        }
-
-        $chunk2 = stream_get_contents($pipes[2]);
-        if ($chunk2 !== false && $chunk2 !== '') {
-            $err .= $chunk2;
-        }
-
-        if (! $status['running']) {
-            break;
-        }
-
-        usleep(80_000);
-    }
-
-    // collect any remaining
-    $chunk1 = stream_get_contents($pipes[1]);
-    if ($chunk1 !== false && $chunk1 !== '') {
-        $out .= $chunk1;
-    }
-
-    $chunk2 = stream_get_contents($pipes[2]);
-    if ($chunk2 !== false && $chunk2 !== '') {
-        $err .= $chunk2;
-    }
-
-    fclose($pipes[1]);
-    fclose($pipes[2]);
-
-    $code = proc_close($process);
-
-    $combined = trim(to_utf8(strip_ansi($out . "\n" . $err)));
-    if ($combined !== '') {
-        foreach (explode("\n", $combined) as $line) {
-            $appendLog($line);
-        }
-    }
-
-    $appendLog("EXIT: {$code}");
-
-    return [
-        'code' => (int) $code,
-        'out'  => $combined,
-    ];
 };
 
 $fail = function (string $message, array $extra = []) use ($write, $appendLog) {

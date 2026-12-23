@@ -1,40 +1,25 @@
 #!/bin/bash
-while getopts v:s:b:k: option 
-do 
-case "${option}" 
-	in 
-	v) server=${OPTARG};;
-	s) sw=${OPTARG};; 
-	b) base_path=${OPTARG};; 
-	k) debug=${OPTARG};;	
-esac 
-done 
- 
-#DEBUG
-if test "$debug" = 'active'; then
+# Open or close the server status pages: toggle_server_status.sh -v apache -s on|off -b PETE_FOLDER
 
-echo server: $server
-echo mod_sw: $sw
-echo debug: $debug
+while getopts v:s:b:k: option; do
+	case "${option}" in
+	v) server=${OPTARG} ;;
+	s) sw=${OPTARG} ;;
+	b) base_path=${OPTARG} ;;
+	k) ;; # legacy
+	*) ;;
+	esac
+done
 
-fi
+[[ "$server" == "apache" ]] || exit 0
 
-if test "$server" = 'apache'; then
+case "$sw" in
+on) template=pete_htaccess_serverstatus.txt ;;
+off) template=pete_htaccess.txt ;;
+*)
+	echo "Usage: $0 -v apache -s on|off -b PETE_FOLDER" >&2
+	exit 64
+	;;
+esac
 
-if test "$sw" = 'on'; then
-	
-	rm $base_path/public/.htaccess
-	cp $base_path/templates/pete_htaccess_serverstatus.txt $base_path/public/.htaccess
-	#a2enmod status
-
-fi
-
-if test "$sw" = 'off'; then
-	
-	rm $base_path/public/.htaccess
-	cp $base_path/templates/pete_htaccess.txt $base_path/public/.htaccess
-	#a2dismod status
-
-fi
-
-fi
+cp -f -- "$base_path/templates/$template" "$base_path/public/.htaccess"

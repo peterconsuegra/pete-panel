@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\GitSource;
 use App\Services\PeteOption;
-use Log;
 use App\Services\OMysql;
+use App\Services\ScriptResult;
+use App\Services\ScriptRunner;
 
 // Extending Site Model — migrated from peteconsuegra/laravel-manager-plugin
 class LaravelSite extends Site
@@ -13,6 +15,12 @@ class LaravelSite extends Site
 	// class was named Site, so Eloquent resolved `sites`. Without this,
 	// LaravelSite would resolve to the nonexistent `laravel_sites`.
 	protected $table = 'sites';
+
+	/** Exit code of create_laravel.sh: the files are there, but Composer failed. */
+	public const COMPOSER_FAILED = 12;
+
+	/** Seconds: Composer downloads the whole framework. */
+	private const CREATE_TIMEOUT = 1800;
 
 	public function set_laravel_url($site_id){
 		$target_site = Site::findOrFail($site_id);
@@ -32,116 +40,106 @@ class LaravelSite extends Site
 			&& preg_match('/^DB_USERNAME=(\S+)/m', (string) file_get_contents($env_file), $m))
 			$db_user = $m[1];
 
-		$script_path = base_path('scripts/laravel-manager');
-		chdir($script_path);
+		$result = app(ScriptRunner::class)->run('laravel-manager/delete_laravel.sh', [
+			'-n' => $this->name,
+			'-r' => $app_root,
+		]);
+		if(! $result->successful())
+			throw new \RuntimeException('The site files could not be deleted: ' . $result->tail());
 
-		$command = "./delete_laravel.sh -n {$this->name} -r {$app_root}";
-		$output = shell_exec($command);
-
-		$host = env('DB_HOST') ?? 'localhost';
-		if($host != "localhost")
-			$host=$host.":3306";
-		$db_user_pass = env('PETE_ROOT_PASS');
-
-		if(isset($this->db_name))
-			OMysql::delete_database($host,$this->db_name,$db_user_pass);
+		if(! empty($this->db_name))
+			OMysql::delete_database(env('DB_HOST'), $this->db_name);
 
 		// Only users the Laravel Manager created (usr_…), never the panel's own.
 		if(!empty($db_user) && str_starts_with((string) $db_user, 'usr_'))
 			OMysql::drop_user((string) $db_user);
-
-	  	if(env('PETE_DEBUG') == "active"){
-			Log::info("######DELETE LOGIC DEBUG########");
-			Log::info("COMMAND:");
-  			Log::info($command);
-	  		Log::info("OUTPUT:");
-			Log::info($output);
-  	  	}
 	}
 
-    public function create_laravel() {
+	/**
+	 * Create ("New") or import ("Import") the app and save the site.
+	 *
+	 * When the source cannot be fetched nothing is kept and the site is not saved. When Composer
+	 * fails the files, the database and the site stay, so the user can read the log and fix the app.
+	 */
+    public function create_laravel(): ScriptResult {
 
 		$pete_options = new PeteOption();
-	    $app_root = $pete_options->get_meta_value('app_root');
-        $mysql_bin = $pete_options->get_meta_value('mysql_bin');
-	    $server_conf = $pete_options->get_meta_value('server_conf');
-		$os = $pete_options->get_meta_value('os');
-		$os_version = $pete_options->get_meta_value('os_version');
-		$server = $pete_options->get_meta_value('server');
-		$server_version = $pete_options->get_meta_value('server_version');
-		$apache_version = $pete_options->get_meta_value('apache_version');
-
-		$logs_route = $pete_options->get_meta_value('logs_route');
-		$os_distribution = $pete_options->get_meta_value('os_distribution');
-
-		$db_root_pass = env('PETE_ROOT_PASS');
-		$mysqlcommand = $mysql_bin . "mysql";
 		$debug = env('PETE_DEBUG');
-
-		//GIT
-		$git_branch = isset($this->wordpress_laravel_git_branch) ? $this->wordpress_laravel_git_branch : "none";
-		$git_url = isset($this->wordpress_laravel_git) ? $this->wordpress_laravel_git : "none";
-		$laravel_version = isset($this->laravel_version) ? $this->laravel_version : "none";
-
 
 		//CREATE DATABASE
 	    $db_name = "db_" . substr(str_shuffle("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), 0, 10);
 		$db_user = "usr_" . substr(str_shuffle("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), 0, 10);
-		$db_user_pass = substr(str_shuffle("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), 0, 10);
-		$db_host = 'localhost';
+		$db_user_pass = bin2hex(random_bytes(12));
 		OMysql::create_database($db_name);
         OMysql::create_user_and_grant($db_user, $db_user_pass, $db_name);
 
-		$composer_bin = "composer";
+		$options = [
+			'-r' => $pete_options->get_meta_value('app_root'),
+			'-m' => $pete_options->get_meta_value('logs_route'),
+			'-n' => $this->name,
+			'-c' => $this->action_name,
+			'-q' => $db_name,
+			'-y' => $db_user,
+			'-k' => $debug,
+		];
+		$secrets = ['PETE_SITE_DB_PASSWORD' => $db_user_pass];
 
-		$command = "./create_laravel.sh -p {$db_root_pass} -r {$app_root} -m {$logs_route} -z {$os_distribution} -a {$server_conf} -b $git_branch -g {$git_url} -n {$this->name} -u {$this->url} -j {$os_version} -v {$os} -t {$server} -w {$server_version} -c {$this->action_name} -o {$laravel_version} -h {$composer_bin} -x {$db_host} -k {$debug} -q {$db_name} -y {$db_user} -i {$db_user_pass}";
+		if ($this->action_name === 'Import') {
+			// A login inside the URL (https://user:token@…) goes to Git through the environment.
+			$full_url = (string) $this->wordpress_laravel_git;
+			$git = GitSource::withoutLogin($full_url);
+			if ($git['username'] !== '') {
+				$secrets += [
+					'PETE_GIT_REMOTE'   => $full_url,
+					'PETE_GIT_USERNAME' => $git['username'],
+					'PETE_GIT_PASSWORD' => $git['password'],
+				];
+				$options['-e'] = $git['host'];
+				$this->wordpress_laravel_git = $git['url'];
+			}
+			$options['-g'] = $git['url'];
+			$options['-b'] = $this->wordpress_laravel_git_branch;
+		} else {
+			$options['-o'] = $this->laravel_version;
+		}
 
-		$script_path = base_path('scripts/laravel-manager');
-		chdir($script_path);
+		$result = app(ScriptRunner::class)->run('laravel-manager/create_laravel.sh', $options, $secrets, [
+			'COMPOSER_HOME'      => '/usr/local/bin/composer',
+			'COMPOSER_CACHE_DIR' => '~/.composer/cache',
+		], self::CREATE_TIMEOUT);
 
-	   	putenv("COMPOSER_HOME=/usr/local/bin/composer");
-		putenv("COMPOSER_CACHE_DIR=~/.composer/cache");
+		if (! $result->successful() && $result->exitCode !== self::COMPOSER_FAILED) {
+			OMysql::delete_database(env('DB_HOST'), $db_name);
+			OMysql::drop_user($db_user);
+			return $result;
+		}
 
-		$output = shell_exec($command);
-	  	if($debug == "active"){
-			Log::info("Action: create_laravel");
-			Log::info($command);
-  			Log::info("Output:");
-			Log::info($output);
-	  	}
 		$this->db_name = $db_name;
 		$this->db_user = $db_user;
 		$this->output = $this->output . "####### LARAVEL #######\n";
-		$this->output .= $output;
+		$this->output .= $result->combined;
 	   	$this->save();
 
+		return $result;
 	}
 
      public function create_config_file() {
 
-        $debug = env('PETE_DEBUG');
         $pete_options = new PeteOption();
-	    $app_root = $pete_options->get_meta_value('app_root');
-        $logs_route = $pete_options->get_meta_value('logs_route');
-        $server_conf = $pete_options->get_meta_value('server_conf');
-        $site_url = $this->url;
 
-		$command = "./create_config_file.sh -u {$this->url} -a {$app_root} -n {$this->name} -z {$logs_route} -s {$server_conf}";
+		$result = app(ScriptRunner::class)->run('laravel-manager/create_config_file.sh', [
+			'-u' => $this->url,
+			'-a' => $pete_options->get_meta_value('app_root'),
+			'-n' => $this->name,
+			'-z' => $pete_options->get_meta_value('logs_route'),
+			'-s' => $pete_options->get_meta_value('server_conf'),
+		]);
 
-		$script_path = base_path('scripts/laravel-manager');
-		chdir($script_path);
-
-        $output = shell_exec($command);
-	  	if($debug == "active"){
-			Log::info("Action: create_laravel");
-			Log::info($command);
-  			Log::info("Output:");
-			Log::info($output);
-	  	}
-
-        $this->output .= $output;
+        $this->output .= $result->combined;
 	   	$this->save();
 
+		if(! $result->successful())
+			throw new \RuntimeException('The Apache configuration could not be written: ' . $result->tail());
      }
 
 }

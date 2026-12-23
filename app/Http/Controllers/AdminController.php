@@ -11,11 +11,13 @@ use App\Services\PeteOption;
 use App\Models\Site;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 use App\Services\PeteService;
 use Illuminate\Routing\Controller;
@@ -140,29 +142,31 @@ class AdminController extends Controller
         return view('admin.serverSSH', compact('viewsw', 'success', 'currentUser', 'sshPubKey','sshKeyError'));
     }
 
-    public function securityStatusToggle(Request $request)
+    public function securityStatusToggle(Request $request): JsonResponse
     {
-        $status = Option::create_or_update_meta('security_status', (string) $request->input('security_status_sw'));
-        OServer::toggle_security($status);
-        OServer::reload_server();
-
-        return response()->json(['ok' => 'OK']);
+        return $this->toggle($request, 'security_status_sw', 'security_status', fn (string $sw): bool => OServer::toggle_security($sw));
     }
 
-    public function serverStatusToggle(Request $request)
+    public function serverStatusToggle(Request $request): JsonResponse
     {
-        Log::info("enter in serverStatusToggle");
-        $status = Option::create_or_update_meta('server_status', (string) $request->input('server_status_sw'));
-        OServer::toggle_server_status($status);
-        OServer::reload_server();
-
-        return response()->json(['ok' => 'OK']);
+        return $this->toggle($request, 'server_status_sw', 'server_status', fn (string $sw): bool => OServer::toggle_server_status($sw));
     }
 
-    public function phpmyadminStatusToggle(Request $request)
+    public function phpmyadminStatusToggle(Request $request): JsonResponse
     {
-        $status = Option::create_or_update_meta('phpmyadmin_status', (string) $request->input('phpmyadmin_status_sw'));
-        OServer::toggle_phpmyadmin($status);
+        return $this->toggle($request, 'phpmyadmin_status_sw', 'phpmyadmin_status', fn (string $sw): bool => OServer::toggle_phpmyadmin($sw));
+    }
+
+    /** Apply an on/off switch and remember it only when the server really changed. */
+    private function toggle(Request $request, string $field, string $option, callable $apply): JsonResponse
+    {
+        $status = $request->validate([$field => ['required', 'string', Rule::in(['on', 'off'])]])[$field];
+
+        if (! $apply($status)) {
+            return response()->json(['error' => true, 'message' => 'The server did not accept the change. Nothing was changed.'], 502);
+        }
+
+        Option::create_or_update_meta($option, $status);
         OServer::reload_server();
 
         return response()->json(['ok' => 'OK']);

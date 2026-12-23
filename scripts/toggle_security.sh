@@ -1,24 +1,24 @@
 #!/bin/bash
-while getopts v:s:k: option 
-do 
-case "${option}" 
-	in 
-	v) apache_reload_secret=${OPTARG};; 
-	s) mod_sw=${OPTARG};; 
-	k) debug=${OPTARG};;	
-esac 
-done 
- 
-#DEBUG
-if test "$debug" = 'active'; then
+# Turn ModSecurity on or off: toggle_security.sh -s on|off
+# The secret of Apache's endpoint comes in the environment (APACHE_RELOAD_SECRET). -v is only
+# read for the start-up script of older Docker stacks (php/pete_install.sh).
 
-echo debug: $debug
-echo server: $apache_reload_secret
-echo mod_sw: $mod_sw
+while getopts v:s:k: option; do
+	case "${option}" in
+	v) APACHE_RELOAD_SECRET=${OPTARG} ;; # legacy
+	s) sw=${OPTARG} ;;
+	k) ;; # legacy
+	*) ;;
+	esac
+done
 
-fi
+case "$sw" in
+on | off) ;;
+*)
+	echo "Usage: $0 -s on|off" >&2
+	exit 64
+	;;
+esac
 
-curl -s -H "X-Reload-Secret: $apache_reload_secret" \
-     "http://apache/modsecurity-status?sw=$mod_sw"
-
-
+printf 'X-Reload-Secret: %s\n' "$APACHE_RELOAD_SECRET" |
+	curl -s -H @- "http://apache/modsecurity-status?sw=$sw"

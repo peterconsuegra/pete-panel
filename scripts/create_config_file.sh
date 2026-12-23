@@ -1,4 +1,5 @@
 #!/bin/bash
+# Write a site's Apache vhost and enable it. Exits 1 when it could not be written.
 
 while getopts l:n:u:a:o:d:e:r:p:c: option 
 do 
@@ -17,12 +18,18 @@ case "${option}"
 esac 
 done 
 
-echo logs_route $logs_route
-echo project_name $project_name
-echo project_url $project_url
-echo server_conf $server_conf
-echo app_name $app_name
-echo os_distribution $os_distribution
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+pete_require_site "$app_root" "$project_name"
+if [[ ! "$project_url" =~ ^[A-Za-z0-9.-]+$ ]]; then
+	echo "Wrong domain: '$project_url'" >&2
+	exit 64
+fi
+
+echo "logs_route: $logs_route"
+echo "project_name: $project_name"
+echo "project_url: $project_url"
+echo "server_conf: $server_conf"
+echo "os_distribution: $os_distribution"
 echo "app_name: $app_name"
 echo "server: $server"
 echo "os: $os"
@@ -31,11 +38,10 @@ if [[ $app_name == "WordPress" && $server == "apache" ]]; then
 	
 	echo "WordPress + apache"
 	
-	rm $server_conf/$project_name.conf
+	rm -f -- "$server_conf/$project_name.conf"
 	
-	mkdir $logs_route/$project_name
-	touch $logs_route/$project_name/error.log
-	touch $logs_route/$project_name/access.log
+	mkdir -p "$logs_route/$project_name"
+	touch "$logs_route/$project_name/error.log" "$logs_route/$project_name/access.log"
 
 	if [[ $os == "docker" ]]; then
 
@@ -63,7 +69,7 @@ if [[ $app_name == "WordPress" && $server == "apache" ]]; then
 		# (Optional) log files
 		ErrorLog $logs_route/$project_name/error.log
 		CustomLog $logs_route/$project_name/access.log combined
-		</VirtualHost>" > $server_conf/$project_name.conf
+		</VirtualHost>" > "$server_conf/$project_name.conf" || exit 1
 
 	else
 
@@ -85,19 +91,19 @@ if [[ $app_name == "WordPress" && $server == "apache" ]]; then
 		# (Optional) log files
 		ErrorLog $logs_route/$project_name/error.log
 		CustomLog $logs_route/$project_name/access.log combined
-		</VirtualHost>" > $server_conf/$project_name.conf
+		</VirtualHost>" > "$server_conf/$project_name.conf" || exit 1
 
 	fi
 	
 	if test "$os_distribution" = 'ubuntu'; then
-		cd /etc/apache2/sites-enabled && ln -s /etc/apache2/sites-available/$project_name.conf $project_name.conf
+		ln -sfn "/etc/apache2/sites-available/$project_name.conf" "/etc/apache2/sites-enabled/$project_name.conf" || exit 1
 	fi	
 		
 elif [[ $app_name == "WordPress+Laravel" && $server == "apache" ]]; then
 	
 	echo "entro en app_name: WordPress+Laravel + apache"
 	
-	rm $server_conf/$project_name.conf
+	rm -f -- "$server_conf/$project_name.conf"
 
 	if [[ $os == "docker" ]]; then
 
@@ -130,7 +136,7 @@ elif [[ $app_name == "WordPress+Laravel" && $server == "apache" ]]; then
 			ErrorLog $logs_route/$project_name/error.log
 			CustomLog $logs_route/$project_name/access.log combined
 			
-		</VirtualHost>" > $server_conf/$project_name.conf
+		</VirtualHost>" > "$server_conf/$project_name.conf" || exit 1
 
 	else
 
@@ -151,22 +157,22 @@ elif [[ $app_name == "WordPress+Laravel" && $server == "apache" ]]; then
 			ErrorLog $logs_route/$project_name/error.log
 			CustomLog $logs_route/$project_name/access.log combined
 			
-		</VirtualHost>" > $server_conf/$project_name.conf
+		</VirtualHost>" > "$server_conf/$project_name.conf" || exit 1
 
 	fi
 	
 	if test "$os_distribution" = 'ubuntu'; then
-		cd /etc/apache2/sites-enabled && ln -s /etc/apache2/sites-available/$project_name.conf $project_name.conf
+		ln -sfn "/etc/apache2/sites-available/$project_name.conf" "/etc/apache2/sites-enabled/$project_name.conf" || exit 1
 	fi
 	
-	cd $app_root/$project_name && wp plugin deactivate really-simple-ssl
-	cd $app_root/$project_name && wp plugin deactivate ssl-insecure-content-fixer
+	(cd "$app_root/$project_name" && wp plugin deactivate really-simple-ssl)
+	(cd "$app_root/$project_name" && wp plugin deactivate ssl-insecure-content-fixer)
 	
 elif [[ $app_name == "Laravel" && $server == "apache" ]]; then
 	
 	echo "entro en app_name: Laravel + apache"
 	
-	rm $server_conf/$project_name.conf
+	rm -f -- "$server_conf/$project_name.conf"
 		
 	echo "
 	<VirtualHost *:80>
@@ -185,14 +191,14 @@ elif [[ $app_name == "Laravel" && $server == "apache" ]]; then
 	    ErrorLog $logs_route/$project_name/error.log
 	    CustomLog $logs_route/$project_name/access.log combined
 		
-	</VirtualHost>" > $server_conf/$project_name.conf
+	</VirtualHost>" > "$server_conf/$project_name.conf" || exit 1
 	
 	if test "$os_distribution" = 'ubuntu'; then
-		cd /etc/apache2/sites-enabled && ln -s /etc/apache2/sites-available/$project_name.conf $project_name.conf
+		ln -sfn "/etc/apache2/sites-available/$project_name.conf" "/etc/apache2/sites-enabled/$project_name.conf" || exit 1
 	fi
 	
-	cd $app_root/$project_name && wp plugin deactivate really-simple-ssl
-	cd $app_root/$project_name && wp plugin deactivate ssl-insecure-content-fixer
+	(cd "$app_root/$project_name" && wp plugin deactivate really-simple-ssl)
+	(cd "$app_root/$project_name" && wp plugin deactivate ssl-insecure-content-fixer)
 	
 fi
 
@@ -203,12 +209,9 @@ if [[ $app_name == "WordPress" && $server == "apache" ]]; then
 	echo "adding .htaccess"
 
 	#Security .htaccess best practices
-	if [ ! -f $route/$project_name/.htaccess ]; then
-	    cp $base_path/templates/htaccess_main.txt $app_root/$project_name/.htaccess
-	fi
-	
-	rm $app_root/$project_name/wp-content/uploads/.htaccess		
-	rm $app_root/$project_name/wp-includes/.htaccess
-
+	cp -f -- "$base_path/templates/htaccess_main.txt" "$app_root/$project_name/.htaccess"
+	rm -f -- "$app_root/$project_name/wp-content/uploads/.htaccess" "$app_root/$project_name/wp-includes/.htaccess"
 
 fi
+
+exit 0

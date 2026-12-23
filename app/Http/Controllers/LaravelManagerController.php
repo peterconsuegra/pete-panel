@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use App\Models\LaravelSite;
 use App\Services\PeteOption;
 use Symfony\Component\HttpFoundation\Response;
+use App\Services\GitSource;
 use App\Services\PeteService;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -68,7 +69,7 @@ class LaravelManagerController extends Controller
     public function create(Request $request)
     {
         // SSH key (optional): show to user for private repos
-        [$sshPubKey, $sshKeyError] = $this->readSshPublicKey();
+        [$sshPubKey, $sshKeyError] = OServer::readSshPublicKey();
 
         $viewsw      = '/laravel-manager';
 
@@ -86,9 +87,10 @@ class LaravelManagerController extends Controller
         $visual  = (string) $request->input('laravel_url_visual', '');
         $fullUrl = $this->pete->normalizeUrlWithTemplate($visual, $tpl);
 
-        // Sanitize optional inputs so they don't trip type checks
-        $gitUrl    = $request->has('laravel_git') ? $request->input('laravel_git') : null;
-        $gitBranch = $request->has('laravel_git_branch') ? $request->input('laravel_git_branch') : null;
+        // Git fields only count for Import: the form also sends them, hidden, for New.
+        $import    = $request->input('action_name') === 'import_laravel';
+        $gitUrl    = $import ? $request->input('laravel_git') : null;
+        $gitBranch = $import ? $request->input('laravel_git_branch') : null;
 
         // Build the bag we actually validate/persist
         $input = array_replace($request->all(), [
@@ -115,10 +117,20 @@ class LaravelManagerController extends Controller
             'laravel_git' => [
                 Rule::requiredIf(fn () => ($input['action_name'] ?? '') === 'import_laravel'),
                 'nullable', 'string',
+                function (string $field, mixed $value, \Closure $fail): void {
+                    if (! is_string($value) || ! GitSource::isValidUrl($value)) {
+                        $fail('Use a repository URL like https://github.com/user/project.git, ssh://git@host/user/project.git or git@github.com:user/project.git.');
+                    }
+                },
             ],
             'laravel_git_branch' => [
                 Rule::requiredIf(fn () => ($input['action_name'] ?? '') === 'import_laravel'),
                 'nullable', 'string',
+                function (string $field, mixed $value, \Closure $fail): void {
+                    if (! is_string($value) || ! GitSource::isValidBranch($value)) {
+                        $fail('Use a branch or tag name with letters, numbers and . _ / + # @ - only.');
+                    }
+                },
             ],
 
             // URL (same as before)
@@ -158,9 +170,24 @@ class LaravelManagerController extends Controller
         $site->wordpress_laravel_git_branch = $data['laravel_git_branch'] ?? null;
         $site->laravel_version              = $data['selected_version']   ?? null;
 
-        $site->create_laravel();
+        $result = $site->create_laravel();
+
+        if (! $site->exists) {
+            $reason = ($site->action_name === 'Import'
+                ? 'The repository could not be imported. Check the URL, the branch and, for a private repository, the SSH key.'
+                : 'Laravel could not be installed.') . "\n" . $result->tail();
+
+            return $this->pete->fail($request, $reason, [
+                $site->action_name === 'Import' ? 'laravel_git' : 'selected_version' => [$reason],
+            ], 422);
+        }
+
         $site->create_config_file();
         OServer::reload_server();
+
+        if (! $result->successful()) {
+            return $this->pete->fail($request, "The files of {$site->url} are in place, but Composer failed. Open the site's logs in Laravel Sites to see why.", [], 500);
+        }
 
         // 4) Respond
         return response()->json([
@@ -243,34 +270,5 @@ class LaravelManagerController extends Controller
         $site->generate_ssl((string) $currentUser->email);
 
         return response()->json(['ok' => true, 'site_id' => $site->id]);
-    }
-
-    private function readSshPublicKey(): array
-    {
-        $script = base_path('scripts/get_ssh_pub_key.sh');
-
-        if (!is_file($script)) {
-            return ['', "Script not found: {$script}"];
-        }
-
-        // You can make the script executable in the image/container, but we also
-        // support invoking through 'sh' so it works even if not +x.
-        $cmd = 'sh ' . escapeshellarg($script) . ' 2>&1';
-
-        $outputLines = [];
-        $code        = 0;
-        exec($cmd, $outputLines, $code);
-
-        if ($code !== 0) {
-            $msg = trim(implode("\n", $outputLines)) ?: 'Unable to read SSH public key.';
-            return ['', $msg];
-        }
-
-        $pub = trim(implode("\n", $outputLines));
-        if ($pub === '') {
-            return ['', 'SSH public key appears empty.'];
-        }
-
-        return [$pub, null];
     }
 }

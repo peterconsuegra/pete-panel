@@ -10,91 +10,38 @@ class OServer
 {
 	public static function refresh_opcache()
 	{
-		$base_path    = base_path();
-        chdir("$base_path/scripts/");
-        $command="sudo ./refresh_opcache.sh";
-        $output = shell_exec($command);
-
-		if(env('PETE_DEBUG') == "active"){
-			Log::info('refresh_opcache debug');
-			Log::info($command);
-			Log::info('output:');
-			Log::info($output);
-	  	}
+		app(ScriptRunner::class)->run('refresh_opcache.sh', sudo: true);
 	}
 
+	/** @return array{0:string,1:?string} the server's SSH public key, or why it cannot be read */
 	public static function readSshPublicKey(): array
     {
-        $script = base_path('scripts/get_ssh_pub_key.sh');
+        $result = app(ScriptRunner::class)->run('get_ssh_pub_key.sh');
+        $pub    = trim($result->output);
 
-        if (!is_file($script)) {
-            return ['', "Script not found: {$script}"];
+        if (! $result->successful()) {
+            return ['', $result->tail() ?: 'Unable to read SSH public key.'];
         }
 
-        // You can make the script executable in the image/container, but we also
-        // support invoking through 'sh' so it works even if not +x.
-        $cmd = 'sh ' . escapeshellarg($script) . ' 2>&1';
-
-        $outputLines = [];
-        $code        = 0;
-        exec($cmd, $outputLines, $code);
-
-        if ($code !== 0) {
-            $msg = trim(implode("\n", $outputLines)) ?: 'Unable to read SSH public key.';
-            return ['', $msg];
-        }
-
-        $pub = trim(implode("\n", $outputLines));
-        if ($pub === '') {
-            return ['', 'SSH public key appears empty.'];
-        }
-
-        return [$pub, null];
+        return $pub === '' ? ['', 'SSH public key appears empty.'] : [$pub, null];
     }
 
 	public static function print_security_report()
 	{
-		
-		$base_path = base_path();
-		$log_path_origin = "/var/log/apache2/modsec_audit.log";
-		$log_path_dest = "$base_path/storage/logs/modsec_audit.log";
-		
-		if(file_exists($log_path_dest))
-		    unlink($log_path_dest);
-	
-		chdir("$base_path/scripts/");
-		$output = "";
-		$command = "sudo ./print_security_report.sh -b {$base_path}";
-		$output .= shell_exec($command);
-	
-	  	if(env('PETE_DEBUG') == "active"){
-			Log::info('print_security_report debug');
-			Log::info($command);
-			Log::info('output:');
-			Log::info($output);
-	  	}
-		
+		$copy = storage_path('logs/modsec_audit.log');
+		if(file_exists($copy))
+		    unlink($copy);
+
+		app(ScriptRunner::class)->run('print_security_report.sh', ['-b' => base_path()], sudo: true);
 	}
 
 	public static function truncate_security_log(int $lines = 50000, ?int $bytes = null): void
 	{
-		$base = base_path();
-		chdir("$base/scripts/");
-
-		// Build the command: prefer bytes if provided
-		$cmd = 'sudo ./truncate_modsec_log.sh';
-		if ($bytes !== null) {
-			$cmd .= ' -c ' . (int) $bytes;
-		} else {
-			$cmd .= ' -n ' . (int) $lines;
-		}
-
-		$out = shell_exec($cmd);
-
-		if (env('PETE_DEBUG') === 'active') {
-			\Log::info("truncate_security_log: {$cmd}");
-			\Log::info($out ?? '[no output]');
-		}
+		app(ScriptRunner::class)->run(
+			'truncate_modsec_log.sh',
+			$bytes !== null ? ['-c' => $bytes] : ['-n' => $lines],
+			sudo: true
+		);
 	}
 
 
@@ -123,73 +70,46 @@ class OServer
 		return $output;
 	}
 
-    public static function toggle_security($sw) {
-		
-		$pete_options = new PeteOption();
-		$server = $pete_options->get_meta_value('server');
-	    $server_conf = $pete_options->get_meta_value('server_conf');
-		$debug = env('PETE_DEBUG');
-		
-		$base_path = base_path();
-		chdir("$base_path/scripts/");
+    /** Firewall (ModSecurity) on or off. True when Apache confirmed the change. */
+    public static function toggle_security(string $sw): bool
+    {
+		self::requireOnOff($sw);
 
-		$apache_reload_secret = env('APACHE_RELOAD_SECRET'); 
+		$result = app(ScriptRunner::class)->run('toggle_security.sh', ['-s' => $sw], [
+			'APACHE_RELOAD_SECRET' => (string) env('APACHE_RELOAD_SECRET'),
+		]);
 
-		$command = "sudo ./toggle_security.sh -v {$apache_reload_secret} -s {$sw} -k {$debug}";
-		$output = shell_exec($command);
-		
-  	  	if($debug == "active"){
-			Log::info("Action: securitystatus sw");
-  			Log::info($command);
-	  		Log::info("Output:");
-			Log::info($output);
-  	  	}
-		
+		return $result->successful() && str_contains($result->output, 'MODSECURITY_SUCCESS');
 	}
 
-    public static function toggle_server_status($sw) {
-		
-		$pete_options = new PeteOption();
-		$server = $pete_options->get_meta_value('server');
-	    $server_conf = $pete_options->get_meta_value('server_conf');
-		$debug = env('PETE_DEBUG');
-		
-		$base_path = base_path();
-		chdir("$base_path/scripts/");
-		
-		$command = "./toggle_server_status.sh -v {$server} -s {$sw} -b {$base_path} -k {$debug}";
-		$output = shell_exec($command);
-		
-  	  	if($debug == "active"){
-			Log::info("Action toggle_server_status");
-  			Log::info($command);
-	  		Log::info("Output:");
-			Log::info($output);
-  	  	}
-		
+    public static function toggle_server_status(string $sw): bool
+    {
+		self::requireOnOff($sw);
+
+		return app(ScriptRunner::class)->run('toggle_server_status.sh', [
+			'-v' => (new PeteOption())->get_meta_value('server'),
+			'-s' => $sw,
+			'-b' => base_path(),
+			'-k' => env('PETE_DEBUG'),
+		])->successful();
 	}
 
-    public static function toggle_phpmyadmin($sw) {
-		
-		$pete_options = new PeteOption();
-		$server = $pete_options->get_meta_value('server');
-	    $server_conf = $pete_options->get_meta_value('server_conf');
-		$debug = env('PETE_DEBUG');
-		
-		
-		$base_path = base_path();
-		chdir("$base_path/scripts/");
+    public static function toggle_phpmyadmin(string $sw): bool
+    {
+		self::requireOnOff($sw);
 
-		$command = "sudo ./toggle_phpmyadmin.sh -v {$server} -s {$sw} -k {$debug}";
-		$output = shell_exec($command);
-		
-  	  	if($debug == "active"){
-			Log::info("Action: toggle_phpmyadmin sw");
-  			Log::info($command);
-	  		Log::info("Output:");
-			Log::info($output);
-  	  	}
-		
+		return app(ScriptRunner::class)->run('toggle_phpmyadmin.sh', [
+			'-v' => (new PeteOption())->get_meta_value('server'),
+			'-s' => $sw,
+			'-k' => env('PETE_DEBUG'),
+		], sudo: true)->successful();
+	}
+
+	private static function requireOnOff(string $sw): void
+	{
+		if (! in_array($sw, ['on', 'off'], true)) {
+			throw new \InvalidArgumentException('A switch is on or off.');
+		}
 	}
 
 }

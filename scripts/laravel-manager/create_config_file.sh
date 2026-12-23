@@ -1,4 +1,5 @@
 #!/bin/bash
+# Write a Laravel site's Apache vhost and enable it. Exits 1 when it could not be written.
 
 while getopts u:a:n:z:s: option 
 do 
@@ -12,6 +13,12 @@ case "${option}"
 esac 
 done
 
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+pete_require_site "$app_root" "$project_name"
+if [[ ! "$project_url" =~ ^[A-Za-z0-9.-]+$ ]]; then
+	echo "Wrong domain: '$project_url'" >&2
+	exit 64
+fi
 
 echo "
 <VirtualHost *:80>
@@ -42,6 +49,6 @@ echo "
 	ErrorLog $logs_route/$project_name/error.log
 	CustomLog $logs_route/$project_name/access.log combined
 			
-</VirtualHost>" > $server_conf/$project_name.conf
+</VirtualHost>" > "$server_conf/$project_name.conf" || exit 1
 
-cd /etc/apache2/sites-enabled && ln -s /etc/apache2/sites-available/$project_name.conf $project_name.conf
+ln -sfn "/etc/apache2/sites-available/$project_name.conf" "/etc/apache2/sites-enabled/$project_name.conf"

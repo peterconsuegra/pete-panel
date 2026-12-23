@@ -19,8 +19,8 @@ class ActivateSecurity extends Command
         
         if($domain_template !="petelocal.net"){
             if(($securityStatus == "off") || ($securityStatus != "") || ($securityStatus == null)){
-                $status = Option::create_or_update_meta('security_status', "on");
-                OServer::toggle_security($status);
+                Option::create_or_update_meta('security_status', "on");
+                OServer::toggle_security('on');
                 OServer::reload_server();
             }
         }

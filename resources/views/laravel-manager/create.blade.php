@@ -356,7 +356,7 @@
         const gitUrlOk = computed(()=>{
           const v = (form.laravel_git || '').trim();
           if(!v) return true; // neutral until user types
-          return v.startsWith('https://') || v.startsWith('git@');
+          return v.startsWith('https://') || v.startsWith('git@') || v.startsWith('ssh://');
         });
         const gitUrlClass = computed(()=> gitUrlOk.value ? 'is-valid' : 'is-invalid');
 
@@ -421,7 +421,7 @@
           }
           if(form.action_name === 'import_laravel'){
             if(!form.laravel_git) errors.laravel_git = ['Repository URL is required.'];
-            if(!gitUrlOk.value)   errors.laravel_git = ['Use an https:// or git@ URL.'];
+            if(!gitUrlOk.value)   errors.laravel_git = ['Use an https://, ssh:// or git@ URL.'];
             if(!form.laravel_git_branch) errors.laravel_git_branch = ['Branch is required.'];
           }
 

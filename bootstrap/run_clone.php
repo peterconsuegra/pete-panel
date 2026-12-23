@@ -79,7 +79,11 @@ try {
     ];
     
     $write(['status'=>'running','progress'=>55,'message'=>'Importing into destination…']);
-    $destSite->import_wordpress($params);
+    try {
+        $destSite->import_wordpress($params);
+    } finally {
+        $backup->delete_backup(); // only a means to clone: never leave it behind
+    }
 
     $write(['status'=>'running','progress'=>80,'message'=>'Site import completed']);
 
@@ -89,7 +93,6 @@ try {
     'message'  => to_utf8(strip_ansi($destSite->output)),
     ]);
 
-    $backup->delete_backup();
     OServer::reload_server();
 
     $write(['status'=>'running','progress'=>95,'message'=>'Finalizing…']);

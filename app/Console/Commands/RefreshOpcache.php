@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Http;
+use App\Services\OServer;
 
 class RefreshOpcache extends Command
 {
@@ -13,9 +13,6 @@ class RefreshOpcache extends Command
 
     public function handle()
     {
-        $base_path    = base_path();
-        chdir("$base_path/scripts/");
-        $command="sudo ./refresh_opcache.sh";
-        $output = shell_exec($command);
+        OServer::refresh_opcache();
     }
 }
