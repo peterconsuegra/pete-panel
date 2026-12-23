@@ -4,6 +4,16 @@ All rights reserved © WordPress Pete.
 This software is proprietary. Commercial licenses available at https://wordpresspete.com  
 
 ==================================================================
+Version 15.14 – 2026-12
+------------------------------------------------------------------
+- 🔐 Pete's scripts no longer use sudo. With Docker stack 1.4 the panel has no administrator rights
+  inside its container. Pete Panel → Update shows the command that updates the stack; until then
+  everything keeps working as before. Files you added by hand inside the PHP container (for example
+  in /etc/cron.d) are lost in that update: put those jobs in cronjob.txt.
+- The panel download is about 80% fewer files: two unused Python environments are gone.
+- For developers: tests for delete, backup and restore, GitHub Actions, and CLAUDE.md.
+
+==================================================================
 Version 15.13 – 2026-12
 ------------------------------------------------------------------
 - 🔐 Security release: please update. It works on every Docker stack in use; nothing to rebuild.
