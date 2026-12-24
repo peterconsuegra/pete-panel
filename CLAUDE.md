@@ -53,8 +53,8 @@ shellcheck -x -S warning -e SC2034,SC2213,SC2220 scripts/*.sh tests/*.sh
 ## Releases
 
 1. Entry in `changelog.txt`, commit on `main`, tag `15.x`.
-2. **The newest tag is what new installs get at once** (the installer checks it out), and what every panel offers under
-   Pete Panel → Update. Pushing a tag is a release: ask the owner first.
+2. **The newest tag is what new installs get at once** (the installer checks it out). Pushing a tag is a release: ask the owner first.
+   Installed panels hear about it only when `https://deploypete.com/wp-json/pete/v1/latest-version` names the new version.
 3. A server updates itself with `git checkout tags/15.x` as `www-data` (`PeteService::runUpdateScript`). So `www-data` must own the
    panel's files, and a release may not need a new container. If it does, raise `DockerStack::REQUIRED_VERSION`, keep the
    feature working on the old stack, and push the panel tag before the stack.
